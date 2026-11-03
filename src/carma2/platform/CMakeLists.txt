@@ -91,6 +91,36 @@ elseif(CARPOCALYPSE2_PLATFORM_SDL3)
         # though Apple's linker cannot interpose fopen()/open().
         target_sources(c2_platform PRIVATE sdl3/sdl3_casefix.c)
     endif()
+elseif(CARPOCALYPSE2_PLATFORM_NX)
+    # Nintendo Switch (devkitPro): SDL2 + libnx instead of SDL3
+    target_sources(c2_platform_brender PRIVATE
+        nx/nx_br_platform.c
+        nx/nx_br_platform.h
+    )
+    target_sources(c2_platform PRIVATE
+        nx/main.c
+        nx/nx.c
+        nx/nx.h
+        nx/nx_input.c
+        nx/nx_input.h
+        nx/nx_audio.c
+        nx/nx_hwrend.c
+        nx/nx_hwrend.h
+        nx/nx_net.c
+        nx/nx_net.h
+        nx/nx_plib.c
+        nx/nx_rend.c
+        nx/nx_ssdx.c
+        nx/nx_ssdx.h
+    )
+    find_package(SDL2 REQUIRED CONFIG)
+    target_link_libraries(c2_platform_brender PRIVATE SDL2::SDL2)
+    target_link_libraries(c2_platform PRIVATE SDL2::SDL2 BRender::ddi)
+    target_compile_definitions(c2_platform PRIVATE CARPOCALYPSE2_PLATFORM_NX)
+    target_include_directories(c2_platform PRIVATE "$ENV{DEVKITPRO}/portlibs/switch/include")
+    # BRender's OpenGL ES driver: the GPU renders the 3D scene (the CPU rasterizer is only a fallback)
+    target_link_libraries(c2_platform PRIVATE BRender::Drivers::GLRend)
+    set(CARPOCALYPSE2_NX_GL_LIBS "-Wl,--start-group" SDL2 EGL GLESv2 glapi drm_nouveau stdc++ "-Wl,--end-group")
 else()
     message(FATAL_ERROR "Unsupported platform")
 endif()
@@ -182,4 +212,29 @@ if(CARPOCALYPSE2_MATCHING)
         "${CMAKE_CURRENT_SOURCE_DIR}/win32/win32net.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/win32/winmain.c"
         APPEND PROPERTY COMPILE_OPTIONS "-O2;-Ob2")
+endif()
+
+if(CARPOCALYPSE2_PLATFORM_NX)
+    # create the .nro (the game data lives in /switch/carpocalypse2 on the SD card)
+    set(NACP_OUT "${PROJECT_BINARY_DIR}/carpocalypse2.nacp")
+    if(NOT COMMAND nx_generate_nacp OR NOT COMMAND nx_create_nro)
+        message(FATAL_ERROR "The Nintendo Switch NRO commands are not available. Use the devkitPro Switch toolchain.")
+    endif()
+    nx_generate_nacp(
+        ${NACP_OUT}
+        NAME "Carpocalypse 2"
+        AUTHOR "Link4Electronics / Switch port"
+        VERSION "0.60-nx1"
+    )
+    nx_create_nro(
+        carpocalypse2
+        OUTPUT "${PROJECT_BINARY_DIR}/carpocalypse2.nro"
+        ICON "${PROJECT_SOURCE_DIR}/packaging/switch/icon_256.jpg"
+        NACP ${NACP_OUT}
+    )
+endif()
+
+if(CARPOCALYPSE2_PLATFORM_NX)
+    # the OpenGL ES stack of switch-mesa (EGL/nouveau) has circular references between its archives
+    target_link_libraries(carpocalypse2 PRIVATE ${CARPOCALYPSE2_NX_GL_LIBS})
 endif()

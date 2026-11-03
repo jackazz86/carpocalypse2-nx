@@ -110,7 +110,10 @@ C2_NORETURN void C2_HOOK_FASTCALL QuitGame(void) {
     PDRevertPalette();
     StopMusic();
     if (gBr_initialized) {
+#ifndef __SWITCH__
+        /* freeing the BRender devices at exit faults on Switch, and the process is about to end */
         DRBrEnd();
+#endif
     }
     PDShutdownSystem();
     CloseDiagnostics();

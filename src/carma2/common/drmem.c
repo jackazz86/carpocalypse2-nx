@@ -396,7 +396,13 @@ void* C2_HOOK_CDECL DRStdlibAllocate(br_size_t size, br_uint_8 type) {
     return NULL;
 #else
     if (size != 0) {
+#ifdef __SWITCH__
+        /* the original allocated with VirtualAlloc, which hands back zeroed pages, and the game
+         * relies on it; plain malloc would return recycled heap */
+        p = calloc(1, size);
+#else
         p = malloc(size);
+#endif
         if (p == NULL && !gNon_fatal_allocation_errors) {
             sprintf(s, "%s/%d", gMem_names[type], size);
             FatalError(kFatalError_OOM_S, s);

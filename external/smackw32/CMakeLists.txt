@@ -7,7 +7,7 @@ else()
         src/dummy/dummy.c
     )
     target_include_directories(smackw32_smackw32_dummy PUBLIC "${CMAKE_CURRENT_LIST_DIR}/include")
-    if(CARPOCALYPSE2_MATCHING OR NOT CARPOCALYPSE2_PLATFORM_SDL3)
+    if(CARPOCALYPSE2_MATCHING OR NOT (CARPOCALYPSE2_PLATFORM_SDL3 OR CARPOCALYPSE2_PLATFORM_NX))
         add_library(Smackw32::Smackw32 ALIAS smackw32_smackw32_dummy)
     else()
         # Real .SMK playback via libsmacker (LGPL-2.1+, see external/libsmacker).

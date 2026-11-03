@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#else
+#elif !defined(__SWITCH__)
 #include <dlfcn.h>
 #endif
 
@@ -11,6 +11,10 @@ void* C2_HOOK_CDECL HostImageLoad(const char* name) {
 
 #ifdef _WIN32
     return LoadLibraryA(name);
+#elif defined(__SWITCH__)
+    /* no dynamic loading on Switch: BRender drivers are linked in statically */
+    (void)name;
+    return NULL;
 #else
     return dlopen(name, RTLD_NOW);
 #endif
@@ -27,6 +31,10 @@ void* C2_HOOK_CDECL HostImageLookupName(void* img, const char* name, br_uint_32 
 
 #ifdef _WIN32
     return GetProcAddress((HMODULE)img, name);
+#elif defined(__SWITCH__)
+    (void)img;
+    (void)name;
+    return NULL;
 #else
     return dlsym(img, name);
 #endif

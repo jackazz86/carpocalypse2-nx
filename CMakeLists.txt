@@ -64,9 +64,12 @@ if(WIN32)
 endif()
 if(NOT CARPOCALYPSE2_MATCHING)
     list(APPEND CARPOCALYPSE2_PLATFORM_CHOICES "SDL3")
+    list(APPEND CARPOCALYPSE2_PLATFORM_CHOICES "NX")
 endif()
 if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     set(CARPOCALYPSE2_PLATFORM_DEFAULT "WIN32")
+elseif(NINTENDO_SWITCH)
+    set(CARPOCALYPSE2_PLATFORM_DEFAULT "NX")
 else()
     set(CARPOCALYPSE2_PLATFORM_DEFAULT "SDL3")
 endif()
@@ -98,6 +101,13 @@ cmake_dependent_option(CARPOCALYPSE2_FIX_BUGS "Fix carpocalypse2 bugs" ON "NOT C
 
 if(NOT MSVC)
     add_compile_options(-Wno-format-overflow)
+endif()
+if(NINTENDO_SWITCH)
+    # the decompiled code is x86: plain char is signed there but unsigned by default on aarch64
+    add_compile_options(-fsigned-char)
+    # the decompiled renderer relies on x86 semantics: no fused multiply-add rounding, no strict
+    # aliasing assumptions, wrapping signed arithmetic
+    add_compile_options(-ffp-contract=off -fno-strict-aliasing -fwrapv)
 endif()
 
 if(CARPOCALYPSE2_VENDORED)

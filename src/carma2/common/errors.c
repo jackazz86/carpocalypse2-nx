@@ -324,6 +324,11 @@ void C2_HOOK_FASTCALL OpenDiagnostics(void) {
 #ifndef CARPOCALYPSE2_MATCHING
     // FIXME: use c2_stdio functions
     //    gDiagnostic_file = fopen("DIAGNOST.TXT", "w");
+    if (gDiagnostic_file != NULL) {
+        /* GameMain calls this after dr_dprintf() has already opened the file; opening a file
+         * for writing a second time fails on the Switch SD card and used to null the handle. */
+        return;
+    }
     gDiagnostic_file = fopen("DIAGNOST.TXT", "w");
     if (gDiagnostic_file == NULL) {
         return;
@@ -344,6 +349,9 @@ void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...) {
 #ifndef CARPOCALYPSE2_MATCHING
     if (gDiagnostic_file == NULL) {
         OpenDiagnostics();
+    }
+    if (gDiagnostic_file == NULL) {
+        return;
     }
     the_time = PDGetTotalTime();
     fprintf(gDiagnostic_file, "%7d.%03d: ", the_time / 1000, the_time % 1000);

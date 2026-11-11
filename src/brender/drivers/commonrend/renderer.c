@@ -127,7 +127,13 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
         GLBackFlushOverlay(colour_target);
         GLBackBindTarget(colour_target);
 
-        glPolygonMode(GL_FRONT_AND_BACK, g_wireframe_mode ? GL_LINE : GL_FILL);
+        /* glPolygonMode is desktop-only: on OpenGL ES it raised GL_INVALID_OPERATION every scene */
+        {
+            extern int glContextIsOpenGLES();
+
+            if (!glContextIsOpenGLES())
+                glPolygonMode(GL_FRONT_AND_BACK, g_wireframe_mode ? GL_LINE : GL_FILL);
+        }
 
         glUseProgram(hVideo->brenderProgram.program);
         glBindBufferBase(GL_UNIFORM_BUFFER, hVideo->brenderProgram.blockBindingScene, hVideo->brenderProgram.uboScene);

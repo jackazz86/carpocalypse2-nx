@@ -304,6 +304,8 @@ static void rect_to_fbo(br_device_pixelmap* self, br_device_pixelmap* root, cons
         C2GLScaleUIRect(root->pm_width * s, root->pm_height * s,&out[0],&out[1],&out[2],&out[3]);
 }
 
+extern int glContextIsOpenGLES();
+
 br_error GLBackRectangleFill(br_device_pixelmap* self, br_rectangle* rect, br_uint_32 colour) {
     br_device_pixelmap* root = root_of(self);
     br_rectangle r;
@@ -321,7 +323,9 @@ br_error GLBackRectangleFill(br_device_pixelmap* self, br_rectangle* rect, br_ui
     glScissor(fr[0], fr[1], fr[2], fr[3]);
     if (self->use_type == BRT_DEPTH) {
         glDepthMask(GL_TRUE);
-        glClearDepth(1.0);
+        /* glClearDepth does not exist in OpenGL ES (it raises GL_INVALID_OPERATION); 1.0 is the default there */
+        if (!glContextIsOpenGLES())
+            glClearDepth(1.0);
         glClear(GL_DEPTH_BUFFER_BIT);
     } else {
         float cr, cg, cb;

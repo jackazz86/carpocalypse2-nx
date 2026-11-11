@@ -8000,6 +8000,10 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
     int flag;
     int is_running;
 
+#ifdef __SWITCH__
+    /* reads pointers through a structure laid out for 32 bits (work in progress upstream): crashes on 64 bit */
+    return 10000.0f;
+#endif
     cache = pPed->field_0x0c;
     head = cache->field_0xb0;
     if (head == NULL) {
@@ -10315,7 +10319,13 @@ void C2_HOOK_FASTCALL FUN_004d2320(tPhysics_object* pObject1, tPhysics_object* p
         starting_size = (int)gGiblet_scrape_start;
         DoGiblets(ped, pObject1, pObject2, mass_scale * mass_scale * pImpact, pPosition, starting_size);
 
+#ifdef __SWITCH__
+        /* the block below reads fields of a 32-bit structure through raw byte offsets (work in progress upstream):
+         * on a 64-bit target that dereferences garbage and crashes on the first pedestrian collision */
+        if (0) {
+#else
         if (pObject2 == NULL && pCollision_data != NULL && ped->hit_points < 1) {
+#endif
             collision_owner = *(void**)pCollision_data;
             if (collision_owner != NULL) {
                 void* collision_type_owner = *(void**)((char*)collision_owner + 0x40);

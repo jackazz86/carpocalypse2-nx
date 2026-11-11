@@ -55,10 +55,11 @@ void NXPollPad(void) {
     NXPadSetKey(SDL_SCANCODE_KP_6, left.x > NX_STICK_DEADZONE);
     NXPadSetKey(SDL_SCANCODE_KP_8, (held & HidNpadButton_ZR) != 0);
     NXPadSetKey(SDL_SCANCODE_KP_2, (held & HidNpadButton_ZL) != 0);
-    NXPadSetKey(SDL_SCANCODE_LEFT, (held & HidNpadButton_Left) || left.x < -NX_STICK_DEADZONE);
-    NXPadSetKey(SDL_SCANCODE_RIGHT, (held & HidNpadButton_Right) || left.x > NX_STICK_DEADZONE);
-    NXPadSetKey(SDL_SCANCODE_UP, (held & HidNpadButton_Up) || left.y > NX_STICK_DEADZONE);
-    NXPadSetKey(SDL_SCANCODE_DOWN, (held & HidNpadButton_Down) || left.y < -NX_STICK_DEADZONE);
+    /* the arrow keys move the camera in a race: only the D-pad produces them (menus) */
+    NXPadSetKey(SDL_SCANCODE_LEFT, (held & HidNpadButton_Left) != 0);
+    NXPadSetKey(SDL_SCANCODE_RIGHT, (held & HidNpadButton_Right) != 0);
+    NXPadSetKey(SDL_SCANCODE_UP, (held & HidNpadButton_Up) != 0);
+    NXPadSetKey(SDL_SCANCODE_DOWN, (held & HidNpadButton_Down) != 0);
 
     /* A: handbrake in a race, confirm in menus (Return and Space are both bound) */
     NXPadSetKey(SDL_SCANCODE_SPACE, held & HidNpadButton_A);

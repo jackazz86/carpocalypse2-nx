@@ -353,30 +353,23 @@ tPipe_chunk_data* C2_HOOK_FASTCALL FindNextChunk(tPipe_chunk_type pType, uintptr
 // FUNCTION: CARMA2_HW 0x00403750
 tU32 C2_HOOK_FASTCALL LengthOfSession(tPipe_chunk* pSession) {
     tU32 i;
-    tU32 total;
-    tU32 size;
+    tU32 running_total;
     tPipe_chunk* the_chunk;
 
-    total = 0;
-    for (i = 0; i < pSession->count; i++) {
-        tPipe_chunk_type chunk_type;
-        tU32 length;
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, type, 0x0);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, count, 0x4);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_chunk, data, 0x8);
 
-        chunk_type = pSession->type;
-        the_chunk = (tPipe_chunk*)((tU8*)pSession + sizeof(tPipe_chunk) + total);
-        if (gPipe_callbacks[chunk_type].calc_length != NULL) {
-            length = gPipe_callbacks[chunk_type].calc_length(the_chunk);
-            size = length + gPipe_callbacks[chunk_type].length + sizeof(void*);
-        } else {
-            size = gPipe_callbacks[chunk_type].length + sizeof(void*);
-        }
-        total += size;
+    running_total = 0;
+    for (i = 0; i < pSession->count; i++) {
+        the_chunk = (tPipe_chunk*)((tU8*)pSession + running_total + offsetof(tPipe_chunk, data));
+        running_total += LengthOfChunk(the_chunk, pSession->type);
     }
-    total += 10;
-    if ((total & 1) != 0) {
+    running_total += offsetof(tPipe_chunk, data) + sizeof(tU16);
+    if (running_total & 0x1) {
         FatalError(0x62);
     }
-    return total;
+    return running_total;
 }
 
 // FUNCTION: CARMA2_HW 0x00402660
@@ -1395,11 +1388,14 @@ void C2_HOOK_FASTCALL PipeSinglePedPos(const tPedestrian* pPed, const br_vector3
 }
 
 // FUNCTION: CARMA2_HW 0x004c8e10
-void C2_HOOK_FASTCALL PipeSingleVanishedDismembered(const tPedestrian* pPed, undefined4 pArg2, undefined4 pArg3) {
+void C2_HOOK_FASTCALL PipeSingleVanishedDismembered(const tPedestrian* pPed, tU32 pOld_value, tU32 pNew_value) {
+    C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_single_vanished_dismembered, field_0x0, 0x4);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPipe_single_vanished_dismembered, field_0x4, 0x4);
+    C2_HOOK_STATIC_ASSERT_STRUCT_MEMBER_SIZE(tPipe_single_vanished_dismembered, field_0x4, 0x4);
 
     ARDoSingleVariedSession(ePipe_chunk_single_vanished_dismembered, (uintptr_t)pPed, 2,
-        SIZE_OFFSET_PIPING(tPipe_single_vanished_dismembered, field_0x0), pArg2,
-        SIZE_OFFSET_PIPING(tPipe_single_vanished_dismembered, field_0x4), pArg2);
+        SIZE_OFFSET_PIPING(tPipe_single_vanished_dismembered, field_0x0), pOld_value,
+        SIZE_OFFSET_PIPING(tPipe_single_vanished_dismembered, field_0x4), pNew_value);
 }
 
 // FUNCTION: CARMA2_HW 0x004c8c80
@@ -1416,13 +1412,12 @@ void C2_HOOK_FASTCALL PipeSinglePedModelChange(tPedestrian* pPed, undefined4 pAr
 // FUNCTION: CARMA2_HW 0x004c83f0
 void C2_HOOK_FASTCALL PipeSingleGraphicalWheelStuff(tCar_spec* pCar) {
 
-    ARDoSingleVariedSession(ePipe_chunk_single_graphpical_wheel_stuff, (uintptr_t)pCar, 5,
-        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, steering_angle), (int)(pCar->steering_angle * (32767.f / 60.f)),
-        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, lf_sus_position), (int)(pCar->lf_sus_position * 127.f * (20.f / 3.f)),
-        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, rf_sus_position), (int)(pCar->rf_sus_position * 127.f * (20.f / 3.f)),
-        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, lr_sus_position), (int)(pCar->lr_sus_position * 127.f * (20.f / 3.f)),
-        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, rr_sus_position), (int)(pCar->rr_sus_position * 127.f * (20.f / 3.f)));
-
+    ARDoSingleVariedSession(ePipe_chunk_single_graphpical_wheel_stuff, (tU16)pCar->car_ID, 5,
+        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, steering_angle), (int)(pCar->steering_angle * (32767.0 / 60.0)),
+        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, lf_sus_position), (int)(pCar->lf_sus_position * 127.f * (20.0 / 3.0)),
+        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, rf_sus_position), (int)(pCar->rf_sus_position * 127.f * (20.0 / 3.0)),
+        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, lr_sus_position), (int)(pCar->lr_sus_position * 127.f * (20.0 / 3.0)),
+        SIZE_OFFSET_PIPING(tPipe_single_graphical_wheel_stuff, rr_sus_position), (int)(pCar->rr_sus_position * 127.f * (20.0 / 3.0)));
 }
 
 // FUNCTION: CARMA2_HW 0x004c8540
@@ -2077,11 +2072,11 @@ void C2_HOOK_FASTCALL FUN_004c71e0(uintptr_t pOwner, void* pData, undefined4 pAr
 // AddProxRayToPipingSession
 
 // FUNCTION: CARMA2_HW 0x004c7520
-void C2_HOOK_FASTCALL AddFlapToPipingSession(uintptr_t pOwner, int pDelta) {
+void C2_HOOK_FASTCALL AddFlapToPipingSession(br_actor* pActor, br_angle pAngle) {
 
-    ARAddVariedDataToSession(ePipe_chunk_flap_bits, pOwner, 2,
-        SIZE_OFFSET_PIPING(tPipe_chunk_flap, field_0x0), (int)pOwner,
-        2, 4, (tU16)pDelta);
+    ARAddVariedDataToSession(ePipe_chunk_flap_bits, (uintptr_t)pActor, 2,
+        4, 0, (uintptr_t)pActor,
+        2, 4, pAngle);
 }
 
 // AddModelMashToPipingSession
@@ -3196,7 +3191,6 @@ tPipe_chunk_data* C2_HOOK_FASTCALL FUN_00403800(tPipe_chunk* pSession, tPipe_chu
 void C2_HOOK_FASTCALL ReceivedCrushDetach(tU8* pContents) {
     tCar_spec* car;
     tFind_crush_actor_arg find_arg;
-    tU32* pActor;
     tU32 actor;
     int count;
     int i;
@@ -3205,22 +3199,20 @@ void C2_HOOK_FASTCALL ReceivedCrushDetach(tU8* pContents) {
     if (gCount_net_crush_detach_list != CARPOCALYPSE2_ASIZE(gNet_crush_detach_list)) {
         car = NetCarFromPlayerID(*(tPlayer_ID*)(pContents + 4));
         if (car != NULL) {
+            find_arg.id = pContents[8];
+            find_arg.actor = NULL;
             actor = DRActorEnumRecurse(
                 car->car_model_actor,
                 FindActorByCrushEntryID,
-                (find_arg.id = pContents[8], find_arg.actor = NULL, &find_arg)) != 0
+                &find_arg) != 0
                 ? (tU32)find_arg.actor
                 : 0;
             if (actor != 0) {
                 count = gCount_net_crush_detach_list;
-                i = 0;
-                pActor = (tU32*)&gNet_crush_detach_list[0].actor;
-                while (i < count) {
-                    if (*pActor == actor) {
+                for (i = 0; i < count; i++) {
+                    if (gNet_crush_detach_list[i].actor == (br_actor*)actor) {
                         return;
                     }
-                    i++;
-                    pActor += 9;
                 }
                 gNet_crush_detach_list[count].car = car;
                 gNet_crush_detach_list[count].actor = (br_actor*)actor;

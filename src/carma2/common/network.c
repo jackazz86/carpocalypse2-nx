@@ -78,7 +78,7 @@ extern char* gCurrent_palette_pixels;
 extern void C2_HOOK_FASTCALL FadePaletteDown(void);
 extern void C2_HOOK_FASTCALL ClearEntireScreen(void);
 extern void C2_HOOK_FASTCALL EnsureRenderPalette(void);
-extern void C2_HOOK_FASTCALL Darken(void);
+extern void C2_HOOK_FASTCALL EnsurePaletteUp(void);
 extern void C2_HOOK_FASTCALL FadePaletteUp(void);
 
 #define MIN_MESSAGES_CAPACITY 200
@@ -261,7 +261,7 @@ tU16 gGuarantee_number = 1;
 // GLOBAL: CARMA2_HW 0x0068d958
 int gNext_guarantee;
 
-tNet_message_chunk* C2_HOOK_FASTCALL NetStartBroadcastContents(tNet_message_type pType, tS32 pSize_decider);
+tNet_message_chunk* C2_HOOK_FASTCALL NetStartBroadcastContents(tNet_message_type pType, tU32 pSize_decider);
 void C2_HOOK_FASTCALL NetBroadcastContents(tNet_message_chunk* pMessage);
 
 // FUNCTION: CARMA2_HW 0x0049d780
@@ -327,7 +327,7 @@ void C2_HOOK_FASTCALL NetSendHeadupToPlayer(const char* pMessage, tPlayer_ID pPl
                 ((tU8*)message)[0x18 + message->contents.raw.header.size] = (tU8)size_guaranteed;
             }
             strcpy((char*)message + 0x1a, pMessage);
-            SendGuaranteedMessageToPlayer(gCurrent_net_game, message, pPlayer_id, 0);
+            NetGuaranteedSendMessageToPlayer(gCurrent_net_game, message, pPlayer_id, 0);
         }
     }
 }
@@ -346,70 +346,6 @@ void C2_HOOK_FASTCALL DisableNetService(void) {
 void C2_HOOK_FASTCALL ReenableNetService(void) {
 
     gNet_service_disable = 0;
-}
-
-// FUNCTION: CARMA2_HW 0x0049f860
-tNet_message_chunk* C2_HOOK_FASTCALL NetAllocateMessageChunk(tU8 pType, int pOption) {
-    int i;
-    int chunk_size;
-    int offset;
-    tNet_message* message;
-    tNet_message_chunk* chunk;
-    tNet_game_player_info* player;
-    tPlayer_ID key;
-
-    key = gNet_players[0].ID;
-    chunk_size = NetGetContentsSize(pType, pOption);
-    i = 0;
-    if (gNumber_of_net_players <= 0) {
-        return NULL;
-    }
-    for (; i < gNumber_of_net_players; i++) {
-        if (gNet_players[i].ID == key) {
-            goto found_player;
-        }
-    }
-    return NULL;
-
-found_player:
-    player = &gNet_players[i];
-    if (player == &gNet_players[gThis_net_player_index]) {
-        PDFatalError("Trying to send network message to self");
-    }
-    message = player->field_0xcc;
-    if (message != NULL && message->header.field_0x16 + chunk_size > 0x200) {
-        tPlayer_ID player_id = player->ID;
-        tNet_game_details* game = gCurrent_net_game;
-
-        if (gNet_mode != eNet_mode_none) {
-            message->header.field_0x8 = gLocal_net_ID;
-            message->header.field_0x10 = PDGetTotalTime();
-            for (i = 0; i < gNumber_of_net_players; i++) {
-                if (gNet_players[i].ID == player_id) {
-                    goto send_message;
-                }
-            }
-            goto clear_message;
-
-send_message:
-            PDNetSendMessageToAddress(game, message, &gNet_players[i]);
-        }
-clear_message:
-        player->field_0xcc = message = NULL;
-    }
-    if (message == NULL) {
-        message = NetAllocateMessage(0x200);
-        player->field_0xcc = message;
-        message->header.field_0x16 = (tU16)sizeof(tNet_message_header);
-        message->header.field_0x14 = 0;
-    }
-    offset = message->header.field_0x16;
-    chunk = (tNet_message_chunk*)((tU8*)message + offset);
-    message->header.field_0x16 += (tU16)chunk_size;
-    message->header.field_0x14 += 1;
-    chunk->raw.header.type = pType;
-    chunk->raw.header.size = (tU8)chunk_size;
-    return chunk;
 }
 
 // FUNCTION: CARMA2_HW 0x004a69b0
@@ -436,7 +372,7 @@ void C2_HOOK_FASTCALL NetFinishRace(tNet_game_details* pDetails, tRace_over_reas
     tNet_message* message;
     tNet_game_details* game;
 
-    gINT_0074c6d4 = 0;
+    gSynch_race_start = 0;
     size_a = NetGetContentsSize(0xa, 0);
     size_b = NetGetContentsSize(5, 0);
     size_c = NetGetContentsSize(0xa, 0);
@@ -461,7 +397,7 @@ void C2_HOOK_FASTCALL NetFinishRace(tNet_game_details* pDetails, tRace_over_reas
     }
     for (i = 0; i < gNumber_of_net_players; i++) {
         if (i != gThis_net_player_index) {
-            result |= SendGuaranteedMessageToPlayer(game, message, gNet_players[i].ID, 0);
+            result |= NetGuaranteedSendMessageToPlayer(game, message, gNet_players[i].ID, 0);
         }
     }
 }
@@ -496,7 +432,7 @@ void C2_HOOK_FASTCALL NetFullScreenMessage(int pStr_index, int pLeave_it_up_ther
         gGraf_specs[gGraf_spec_index].total_height - 64, 1);
     PDScreenBufferSwap(0);
     EnsureRenderPalette();
-    Darken();
+    EnsurePaletteUp();
     if (pLeave_it_up_there) {
     } else {
         start_time = PDGetTotalTime();
@@ -586,33 +522,32 @@ void C2_HOOK_FASTCALL DisposeNetStorageSpace(void) {
 
 // FUNCTION: CARMA2_HW 0x0049f680
 tNet_message* C2_HOOK_FASTCALL NetBuildGuaranteedMessage(tU8 pNet_message_type, int pOption) {
-    int size_a;
-    int size_b;
-    int size_c;
-    int total_size;
-    tNet_message* message;
+    tNet_message* the_message;
+    tU32 contents_size;
+    tU32 guarantee_size;
+    tU32 the_size;
 
-    size_a = NetGetContentsSize(pNet_message_type, pOption);
-    size_b = NetGetContentsSize(5, 0);
-    size_c = NetGetContentsSize(pNet_message_type, pOption);
-    total_size = size_c + size_b + sizeof(tNet_message_header);
-    message = NetAllocateMessage(total_size);
-    if (message != NULL) {
-        size_a &= 0xff;
-        message->header.field_0x14 = 0xff;
-        message->header.field_0x16 = (tU16)total_size;
-        message->contents.raw.header.size = (tU8)size_a;
-        message->contents.raw.header.type = pNet_message_type;
-        ((tU8*)message)[0x19 + size_a] = 5;
-        ((tU8*)message)[0x18 + message->contents.raw.header.size] = (tU8)size_b;
+    C2_HOOK_BUG_ON(offsetof(tNet_message, contents) != 0x18);
+
+    contents_size = NetGetContentsSize(pNet_message_type, pOption);
+    guarantee_size = NetGetContentsSize(eNet_message_chunk_type_5, 0);
+    the_size = NetGetContentsSize(pNet_message_type, pOption) + offsetof(tNet_message, contents) + guarantee_size;
+    the_message = NetAllocateMessage(the_size);
+    if (the_message != NULL) {
+        the_message->contents.raw.header.size = (tU8)contents_size;
+        the_message->header.field_0x14 = 0xff;
+        the_message->header.field_0x16 = (tU16)the_size;
+        the_message->contents.raw.header.type = pNet_message_type;
+        ((tNet_message_guaranteed*)((tU8*)&the_message->contents + the_message->contents.raw.header.size))->header.type = 5;
+        ((tNet_message_guaranteed*)((tU8*)&the_message->contents + the_message->contents.raw.header.size))->header.size = (tU8)guarantee_size;
     }
-    return message;
+    return the_message;
 }
 
 // FUNCTION: CARMA2_HW 0x004a5c80
 void C2_HOOK_FASTCALL NetGuaranteedSendMessageToHost(tNet_game_details* pDetails, tNet_message* pMessage, void* pNotifyFail) {
 
-    SendGuaranteedMessageToPlayer(pDetails, pMessage, gNet_players[0].ID, (undefined4)pNotifyFail);
+    NetGuaranteedSendMessageToPlayer(pDetails, pMessage, gNet_players[0].ID, (undefined4)pNotifyFail);
 }
 
 // FUNCTION: CARMA2_HW 0x0049ff70
@@ -645,21 +580,21 @@ void C2_HOOK_FASTCALL NetReallyDisposeMessage(tNet_game_details* pDetails, tNet_
 }
 
 // FUNCTION: CARMA2_HW 0x004a5b50
-int C2_HOOK_FASTCALL NetGuaranteedSendMessageToAllPlayers(tNet_game_details* pDetails, tNet_message* pMessage, undefined4 *pArg3) {
+int C2_HOOK_FASTCALL NetGuaranteedSendMessageToAllPlayers(tNet_game_details* pDetails, tNet_message* pMessage, void* pNotifyFail) {
     int i;
-    int result;
+    int err;
 
+    err = 0;
     if (gNumber_of_net_players == 1) {
-        pMessage->contents.raw.header.type = 0xff;
-        return 0;
+        pMessage->contents.raw.header.type = eNetMsg_none;
+        return err;
     }
-    result = 0;
     for (i = 0; i < gNumber_of_net_players; i++) {
-        if (i != gThis_net_player_index) {
-            result |= SendGuaranteedMessageToPlayer(pDetails, pMessage, gNet_players[i].ID, (undefined4)pArg3);
+        if (gThis_net_player_index != i) {
+            err |= NetGuaranteedSendMessageToPlayer(pDetails, pMessage, gNet_players[i].ID, pNotifyFail);
         }
     }
-    return result;
+    return err;
 }
 
 // FUNCTION: CARMA2_HW 0x0049eea0
@@ -680,29 +615,27 @@ int C2_HOOK_FASTCALL NetReallySendMessageToPlayer(tNet_game_details* pNet_game, 
 }
 
 // FUNCTION: CARMA2_HW 0x004a5140
-void* C2_HOOK_FASTCALL NetGetToPlayerContentsSize(tNet_game_player_info* pNet_player, int pSize) {
+tNet_message_chunk* C2_HOOK_FASTCALL NetGetToPlayerContentsSize(tNet_game_player_info* pPlayer, int pContents_size) {
     tNet_message* message;
-    int offset;
+    tNet_message_chunk* contents;
 
-    C2_HOOK_BUG_ON(sizeof(tNet_message_header) != 0x18);
-
-    if (pNet_player == &gNet_players[gThis_net_player_index]) {
+    if (pPlayer == &gNet_players[gThis_net_player_index]) {
         PDFatalError("Trying to send network message to self");
     }
-    message = pNet_player->field_0xcc;
-    if (pNet_player->field_0xcc != NULL && pNet_player->field_0xcc->header.field_0x16 + pSize > 512) {
-        NetReallySendMessageToPlayer(gCurrent_net_game, pNet_player->field_0xcc, pNet_player->ID);
-        pNet_player->field_0xcc = message = NULL;
+    message = pPlayer->field_0xcc;
+    if (message != NULL && (tS32)(message->header.field_0x16 + pContents_size) > (tS32)(sizeof(tMax_message) - sizeof(void*))) {
+        NetReallySendMessageToPlayer(gCurrent_net_game, message, pPlayer->ID);
+        pPlayer->field_0xcc = message = NULL;
     }
     if (message == NULL) {
-        pNet_player->field_0xcc = message = NetAllocateMessage(512);
+        message = pPlayer->field_0xcc = NetAllocateMessage(sizeof(tMax_message) - sizeof(void*));
         message->header.field_0x16 = (tU16)sizeof(tNet_message_header);
         message->header.field_0x14 = 0;
     }
-    offset = message->header.field_0x16;
-    message->header.field_0x16 += (tU16)pSize;
-    message->header.field_0x14 += 1;
-    return (tU8*)message + offset;
+    contents = (tNet_message_chunk*)((tU8*)message + message->header.field_0x16);
+    message->header.field_0x16 += (tU16)pContents_size;
+    message->header.field_0x14++;
+    return contents;
 }
 
 // FUNCTION: CARMA2_HW 0x004a5b30
@@ -712,130 +645,30 @@ tPlayer_status C2_HOOK_FASTCALL NetGetPlayerStatus(void) {
 }
 
 // FUNCTION: CARMA2_HW 0x0049f9c0
-tNet_message_chunk* C2_HOOK_FASTCALL NetStartBroadcastContents(tNet_message_type pType, tS32 pSize_decider) {
+tNet_message_chunk* C2_HOOK_FASTCALL NetStartBroadcastContents(tNet_message_type pType, tU32 pSize_decider) {
     int i;
-    int size;
-    int offset;
-    tNet_message* message;
-    tNet_message_chunk* chunk;
-    tNet_game_player_info* player;
-    tPlayer_ID key;
 
     if (gINT_00659d34 >= 0) {
         PDFatalError("Broadcast stacks messed up");
     }
-    i = 0;
-    if (gNumber_of_net_players <= 0) {
-        return NULL;
-    }
-    for (; i < gNumber_of_net_players; i++) {
-        if (i != gThis_net_player_index) {
-            goto found_player;
-        }
-    }
-    return NULL;
-
-found_player:
-    gINT_00659d34 = i;
-    key = gNet_players[i].ID;
-    size = NetGetContentsSize(pType, pSize_decider);
-    if (gNumber_of_net_players <= 0) {
-        return NULL;
-    }
     for (i = 0; i < gNumber_of_net_players; i++) {
-        if (gNet_players[i].ID == key) {
-            goto found_target;
+        if (i != gThis_net_player_index) {
+            gINT_00659d34 = i;
+            return NetGetToPlayerContents(pType, pSize_decider, gNet_players[i].ID);
         }
     }
     return NULL;
-
-found_target:
-    player = &gNet_players[i];
-    if (player == &gNet_players[gThis_net_player_index]) {
-        PDFatalError("Trying to send network message to self");
-    }
-    message = player->field_0xcc;
-    if (message != NULL && size + message->header.field_0x16 > 0x200) {
-        tPlayer_ID player_id = player->ID;
-        tNet_game_details* game = gCurrent_net_game;
-
-        if (gNet_mode != eNet_mode_none) {
-            message->header.field_0x8 = gLocal_net_ID;
-            message->header.field_0x10 = PDGetTotalTime();
-            for (i = 0; i < gNumber_of_net_players; i++) {
-                if (gNet_players[i].ID == player_id) {
-                    goto send_message;
-                }
-            }
-            goto clear_message;
-
-send_message:
-            PDNetSendMessageToAddress(game, message, &gNet_players[i]);
-        }
-clear_message:
-        player->field_0xcc = message = NULL;
-    }
-    if (message == NULL) {
-        player->field_0xcc = message = NetAllocateMessage(0x200);
-        message->header.field_0x16 = (tU16)sizeof(tNet_message_header);
-        message->header.field_0x14 = 0;
-    }
-    offset = message->header.field_0x16;
-    chunk = (tNet_message_chunk*)((tU8*)message + offset);
-    message->header.field_0x16 += (tU16)size;
-    message->header.field_0x14 += 1;
-    chunk->raw.header.type = pType;
-    chunk->raw.header.size = (tU8)size;
-    return chunk;
 }
 
 // FUNCTION: CARMA2_HW 0x0049fb70
 void C2_HOOK_FASTCALL NetBroadcastContents(tNet_message_chunk* pMessage) {
-    tNet_message* message;
-    int size;
-    tU8* dest;
+    tNet_message_chunk* contents;
     int i;
-    int j;
-    tPlayer_ID player_id;
-    tNet_game_details* game;
 
     for (i = 0; i < gNumber_of_net_players; i++) {
         if (i != gThis_net_player_index && i != gINT_00659d34) {
-            size = pMessage->raw.header.size;
-            if (&gNet_players[i] == &gNet_players[gThis_net_player_index]) {
-                PDFatalError("Trying to send network message to self");
-            }
-            message = gNet_players[i].field_0xcc;
-            if (message != NULL && message->header.field_0x16 + size > 0x200) {
-                player_id = gNet_players[i].ID;
-                game = gCurrent_net_game;
-                if (gNet_mode != eNet_mode_none) {
-                    message->header.field_0x8 = gLocal_net_ID;
-                    message->header.field_0x10 = PDGetTotalTime();
-                    for (j = 0; j < gNumber_of_net_players; j++) {
-                        if (gNet_players[j].ID == player_id) {
-                            goto send_message;
-                        }
-                    }
-                    goto clear_message;
-
-send_message:
-                    PDNetSendMessageToAddress(game, message, &gNet_players[j]);
-                }
-clear_message:
-                gNet_players[i].field_0xcc = message = NULL;
-            }
-            if (message == NULL) {
-                message = NetAllocateMessage(0x200);
-                gNet_players[i].field_0xcc = message;
-                message->header.field_0x16 = (tU16)sizeof(tNet_message_header);
-                message->header.field_0x14 = 0;
-            }
-            dest = (tU8*)message;
-            dest += message->header.field_0x16;
-            message->header.field_0x16 = size + message->header.field_0x16;
-            message->header.field_0x14 += 1;
-            memcpy(dest, pMessage, pMessage->raw.header.size);
+            contents = NetGetToPlayerContentsSize(&gNet_players[i], pMessage->raw.header.size);
+            memcpy(contents, pMessage, pMessage->raw.header.size);
         }
     }
     gINT_00659d34 = -1;
@@ -861,7 +694,7 @@ int C2_HOOK_FASTCALL NetGuaranteedSendMessageToEverybody(tNet_game_details* pNet
     result = 0;
     for (i = 0; i < gNumber_of_net_players; i++) {
         if (i != gThis_net_player_index) {
-            result |= SendGuaranteedMessageToPlayer(pNet_game, pMessage, gNet_players[i].ID, pArg3);
+            result |= NetGuaranteedSendMessageToPlayer(pNet_game, pMessage, gNet_players[i].ID, pArg3);
         }
     }
     return result;
@@ -869,7 +702,7 @@ int C2_HOOK_FASTCALL NetGuaranteedSendMessageToEverybody(tNet_game_details* pNet
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x004a5e20
-int C2_HOOK_FASTCALL SendGuaranteedMessageToPlayer(tNet_game_details* pNet_game, tNet_message* pMessage, undefined4 pPlayer, undefined4 pArg4) {
+int C2_HOOK_FASTCALL NetGuaranteedSendMessageToPlayer(tNet_game_details* pNet_game, tNet_message* pMessage, undefined4 pPlayer, undefined4 pArg4) {
     int i;
     int idx;
     tNet_game_player_info* target;
@@ -1175,7 +1008,7 @@ void C2_HOOK_FASTCALL FillInThisPlayer(tNet_game_details* pGame, tNet_game_playe
     pPlayer->host = pHost;
     pPlayer->ID = PDNetExtractPlayerID(pGame);
     strcpy(pPlayer->player_name, gProgram_state.player_name);
-    pPlayer->this_players_time_stamp = PDGetTotalTime();
+    pPlayer->last_heard_from_him = PDGetTotalTime();
     pPlayer->car_index = pCar_index;
     pPlayer->reposition_time = 0;
     pPlayer->last_waste_message = 0;
@@ -1509,61 +1342,23 @@ int C2_HOOK_FASTCALL NetSendMessageToHost(tNet_game_details* pDetails, tNet_mess
 // FUNCTION: CARMA2_HW 0x0049f2c0
 int C2_HOOK_FASTCALL NetSendMessageToAllPlayers(tNet_game_details* pNet_game, tNet_message* pMessage) {
     int i;
-    int j;
-    int contents_size;
-    tPlayer_ID player_id;
-    tNet_game_details* game;
-    tNet_game_player_info* player;
-    tNet_message* message;
-    tU8* destination;
+    int size;
+    void* contents;
 
-    contents_size = pMessage->header.field_0x16 - sizeof(tNet_message_header);
-    pMessage->contents.raw.header.size = (tU8)contents_size;
-    i = 0;
-    player = gNet_players;
-    if (0 < gNumber_of_net_players) {
-        do {
-            if (i != gThis_net_player_index) {
-                if (&player->field_0xcc == &gNet_players[gThis_net_player_index].field_0xcc) {
-                    PDFatalError("Trying to send network message to self");
-                }
-                message = player->field_0xcc;
-                if (message != NULL && message->header.field_0x16 + contents_size > 0x200) {
-                    player_id = player->ID;
-                    game = gCurrent_net_game;
-                    if (gNet_mode != eNet_mode_none) {
-                        message->header.field_0x8 = gLocal_net_ID;
-                        message->header.field_0x10 = PDGetTotalTime();
-                        for (j = 0; j < gNumber_of_net_players; j++) {
-                            if (gNet_players[j].ID == player_id) {
-                                PDNetSendMessageToAddress(game, message, &gNet_players[j].pd_net_info);
-                                break;
-                            }
-                        }
-                    }
-                    player->field_0xcc = NULL;
-                    message = NULL;
-                }
-                if (message == NULL) {
-                    message = NetAllocateMessage(0x200);
-                    player->field_0xcc = message;
-                    message->header.field_0x16 = sizeof(tNet_message_header);
-                    message->header.field_0x14 = 0;
-                }
-                destination = (tU8*)message + message->header.field_0x16;
-                message->header.field_0x14++;
-                message->header.field_0x16 += contents_size;
-                if (destination != NULL) {
-                    memcpy(destination, &pMessage->contents, contents_size);
-                }
+    C2_HOOK_BUG_ON(sizeof(tNet_message_header) != 0x18);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tNet_message, contents, 0x18);
+
+    size = pMessage->header.field_0x16 - sizeof(tNet_message_header);
+    pMessage->contents.raw.header.size = size;
+    for (i = 0; i < gNumber_of_net_players; i++) {
+        if (i != gThis_net_player_index) {
+            contents = NetGetToPlayerContentsSize(&gNet_players[i], size);
+            if (contents != NULL) {
+                memcpy(contents, &pMessage->contents, size);
             }
-            i++;
-            player++;
-        } while (i < gNumber_of_net_players);
+        }
     }
-    if (pMessage->header.field_0x14 != 0xff) {
-        pMessage->contents.raw.header.type = 0xff;
-    }
+    NetDisposeMessage(pNet_game, pMessage);
     return 0;
 }
 
@@ -1728,68 +1523,31 @@ tNet_message* C2_HOOK_FASTCALL NetBuildMessage(undefined pArg1, undefined4 pArg2
 // NetGetToPlayerContentsSize
 
 // FUNCTION: CARMA2_HW 0x0049f6f0
-tNet_message_chunk* C2_HOOK_FASTCALL NetGetToPlayerContents(tU8 pType, int pSize_decider, tPlayer_ID pPlayer_id) {
+tNet_message_chunk* C2_HOOK_FASTCALL NetGetToPlayerContents(tNet_message_type pType, tU32 pSize_decider, tPlayer_ID pPlayer) {
+    tNet_message_chunk* contents;
+    tU32 content_size;
     int i;
-    int chunk_size;
-    int offset;
-    tNet_message* message;
-    tNet_message_chunk* chunk;
-    tNet_game_player_info* player;
 
-    chunk_size = NetGetContentsSize(pType, pSize_decider);
-    i = 0;
-    if (gNumber_of_net_players <= 0) {
-        return NULL;
-    }
-    for (; i < gNumber_of_net_players; i++) {
-        if (gNet_players[i].ID == pPlayer_id) {
-            goto found_player;
+    C2_HOOK_BUG_ON(sizeof(tNet_message_header) != 0x18);
+    C2_HOOK_BUG_ON(sizeof(tMax_message) - sizeof(void*) != 0x200);
+
+    content_size = NetGetContentsSize(pType, pSize_decider);
+    for (i = 0; i < gNumber_of_net_players; i++) {
+        if (gNet_players[i].ID == pPlayer) {
+            contents = NetGetToPlayerContentsSize(&gNet_players[i], content_size);
+            contents->raw.header.type = pType;
+            contents->raw.header.size = (tU8)content_size;
+            return contents;
         }
     }
     return NULL;
-
-found_player:
-    player = &gNet_players[i];
-    if (player == &gNet_players[gThis_net_player_index]) {
-        PDFatalError("Trying to send network message to self");
-    }
-    message = player->field_0xcc;
-    if (message != NULL && message->header.field_0x16 + chunk_size > 0x200) {
-        tPlayer_ID player_id = player->ID;
-        tNet_game_details* game = gCurrent_net_game;
-
-        if (gNet_mode != eNet_mode_none) {
-            message->header.field_0x8 = gLocal_net_ID;
-            message->header.field_0x10 = PDGetTotalTime();
-            for (i = 0; i < gNumber_of_net_players; i++) {
-                if (gNet_players[i].ID == player_id) {
-                    goto send_message;
-                }
-            }
-            goto clear_message;
-
-send_message:
-            PDNetSendMessageToAddress(game, message, &gNet_players[i]);
-        }
-clear_message:
-        player->field_0xcc = message = NULL;
-    }
-    if (message == NULL) {
-        message = NetAllocateMessage(0x200);
-        player->field_0xcc = message;
-        message->header.field_0x16 = (tU16)sizeof(tNet_message_header);
-        message->header.field_0x14 = 0;
-    }
-    offset = message->header.field_0x16;
-    chunk = (tNet_message_chunk*)((tU8*)message + offset);
-    message->header.field_0x16 += (tU16)chunk_size;
-    message->header.field_0x14 += 1;
-    chunk->raw.header.type = pType;
-    chunk->raw.header.size = (tU8)chunk_size;
-    return chunk;
 }
 
-// NetGetToHostContents
+// FUNCTION: CARMA2_HW 0x0049f860
+tNet_message_chunk* C2_HOOK_FASTCALL NetGetToHostContents(tNet_message_type pType, tU32 pSize_decider) {
+
+    return NetGetToPlayerContents(pType, pSize_decider, gNet_players[0].ID);
+}
 
 // NetStartBroadcastContents
 
@@ -1834,21 +1592,25 @@ static int rr_max;
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x0049fdb0
 tNet_message* C2_HOOK_FASTCALL NetAllocateMessage(int pSize) {
-    static int rr_min;
-    static int rr_mid;
-    static int rr_max;
-    tU8* pool;
-    tU8* msg;
+    void* pointer;
+    tNet_message_memory* new_message;
+    tNet_message_memory* last_message;
+    tNet_message* message;
+    tU8* test;
     int i;
-    tNet_message_memory* block;
-    tNet_message_memory* tail;
 
-    pool = NULL;
-    if (pSize <= (int)sizeof(tMin_message) - 4) {
+    C2_HOOK_BUG_ON(sizeof(tMin_message) - sizeof(void*) != 0x58);
+    C2_HOOK_BUG_ON(sizeof(tMid_message) - sizeof(void*) != 0x80);
+    C2_HOOK_BUG_ON(sizeof(tMax_message) - sizeof(void*) != 0x200);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tNet_message_memory, message, 0x4);
+
+    pointer = NULL;
+    if (pSize <= sizeof(tMin_message) - sizeof(void*)) {
         for (i = 0; i < MIN_MESSAGES_CAPACITY; i++) {
-            msg = (tU8*)gMin_messages + rr_min * sizeof(tMin_message) + gMessage_header_size;
-            if (msg[0x19] == eNetMsg_none) {
-                pool = (tU8*)gMin_messages + rr_min * sizeof(tMin_message);
+            test = gMin_messages[rr_min].buffer;
+            test += gMessage_header_size;
+            if (((tNet_message*)test)->contents.raw.header.type == eNetMsg_none) {
+                pointer = &gMin_messages[rr_min];
                 break;
             }
             rr_min++;
@@ -1857,11 +1619,12 @@ tNet_message* C2_HOOK_FASTCALL NetAllocateMessage(int pSize) {
             }
         }
     }
-    if (pool == NULL && pSize <= (int)sizeof(tMid_message) - 4) {
+    if (pointer == NULL && pSize <= (int)(sizeof(tMid_message) - sizeof(void*))) {
         for (i = 0; i < MID_MESSAGES_CAPACITY; i++) {
-            msg = (tU8*)gMid_messages + rr_mid * sizeof(tMid_message) + gMessage_header_size;
-            if (msg[0x19] == eNetMsg_none) {
-                pool = (tU8*)gMid_messages + rr_mid * sizeof(tMid_message);
+            test = gMid_messages[rr_mid].buffer;
+            test += gMessage_header_size;
+            if (((tNet_message*)test)->contents.raw.header.type == eNetMsg_none) {
+                pointer = &gMid_messages[rr_mid];
                 break;
             }
             rr_mid++;
@@ -1870,11 +1633,12 @@ tNet_message* C2_HOOK_FASTCALL NetAllocateMessage(int pSize) {
             }
         }
     }
-    if (pool == NULL && pSize <= (int)sizeof(tMax_message) - 4) {
+    if (pointer == NULL && pSize <= (int)(sizeof(tMax_message) - sizeof(void*))) {
         for (i = 0; i < MAX_MESSAGES_CAPACITY; i++) {
-            msg = (tU8*)gMax_messages + rr_max * sizeof(tMax_message) + gMessage_header_size;
-            if (msg[0x19] == eNetMsg_none) {
-                pool = (tU8*)gMax_messages + rr_max * sizeof(tMax_message);
+            test = gMax_messages[rr_max].buffer;
+            test += gMessage_header_size;
+            if (((tNet_message*)test)->contents.raw.header.type == eNetMsg_none) {
+                pointer = &gMax_messages[rr_max];
                 break;
             }
             rr_max++;
@@ -1883,27 +1647,28 @@ tNet_message* C2_HOOK_FASTCALL NetAllocateMessage(int pSize) {
             }
         }
     }
-    if (pool == NULL) {
-        block = BrMemAllocate(gMessage_header_size + pSize + sizeof(void*), kMem_dynamic_message);
-        if (block == NULL) {
-            return NULL;
-        }
-        block->next = NULL;
-        if (gDynamic_messages != NULL) {
-            tail = gDynamic_messages;
-            while (tail->next != NULL) {
-                tail = tail->next;
+    if (pointer == NULL) {
+        pointer = new_message = BrMemAllocate(pSize + offsetof(tNet_message_memory, message) + gMessage_header_size, kMem_dynamic_message);
+        if (new_message != NULL) {
+            new_message->next = NULL;
+            if (gDynamic_messages != NULL) {
+                for (last_message = gDynamic_messages; last_message->next != NULL; last_message = last_message->next) {
+                }
+                last_message->next = new_message;
+            } else {
+                gDynamic_messages = new_message;
             }
-            tail->next = block;
-        } else {
-            gDynamic_messages = block;
+            pointer = &new_message->message;
         }
-        pool = (tU8*)block + sizeof(void*);
     }
-    msg = pool + gMessage_header_size;
-    ((tNet_message*)msg)->header.field_0xc = 1;
-    ((tNet_message*)msg)->header.field_0x4 = MESSAGE_MAGIC_NUMBER;
-    return (tNet_message*)msg;
+    if (pointer != NULL) {
+        message = (tNet_message*)((tU8*)pointer + gMessage_header_size);
+        message->header.field_0xc = 1;
+        message->header.field_0x4 = MESSAGE_MAGIC_NUMBER;
+        return message;
+    } else {
+        return NULL;
+    }
 }
 #pragma auto_inline(on)
 
@@ -2022,7 +1787,7 @@ void C2_HOOK_FASTCALL RemoveNetPlayer(register tPlayer_ID pPlayer_id) {
 
                 for (recipient = 0; recipient < gNumber_of_net_players; recipient++) {
                     if (recipient != gThis_net_player_index) {
-                        SendGuaranteedMessageToPlayer(current_game, message, gNet_players[recipient].ID, 0);
+                        NetGuaranteedSendMessageToPlayer(current_game, message, gNet_players[recipient].ID, 0);
                     }
                 }
             }
@@ -2034,10 +1799,10 @@ void C2_HOOK_FASTCALL RemoveNetPlayer(register tPlayer_ID pPlayer_id) {
     if (gInitialised_grid != 0) {
         SetUpNetCarPositions();
         if (gINT_0074b780 != 0) {
-            gINT_0074c6d4 = 1;
+            gSynch_race_start = 1;
             player = &gNet_players[1];
             for (i = 1; i < gNumber_of_net_players; i++, player++) {
-                player->field_0x60 = 1;
+                player->awaiting_confirmation = 1;
             }
         }
     }
@@ -2210,33 +1975,18 @@ void C2_HOOK_FASTCALL CheckForDisappearees(void) {
 
 // FUNCTION: CARMA2_HW 0x004a5240
 void C2_HOOK_FASTCALL CheckForPendingStartRace(void) {
-#ifndef CARPOCALYPSE2_MATCHING
     int i;
 
-    if (gNet_mode != eNet_mode_host || gStart_race_sent || gPending_race == 0) {
-        return;
-    }
-    for (i = 0; i < gNumber_of_net_players; i++) {
-        if (gNet_players[i].player_status != ePlayer_status_ready) {
-            return;
-        }
-    }
-    SignalToStartRace();
-    gStart_race_sent = 1;
-#else
-    int i;
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tNet_game_player_info, awaiting_confirmation, 0x60);
 
-    if (gNet_mode != eNet_mode_host || gStart_race_sent || gPending_race == 0) {
-        return;
-    }
-    for (i = 0; i < gNumber_of_net_players; i++) {
-        if (gNet_players[i].player_status != ePlayer_status_ready) {
-            return;
+    if (gSynch_race_start) {
+        for (i = 1; i < gNumber_of_net_players; i++) {
+            if (gNet_players[i].awaiting_confirmation) {
+                return;
+            }
         }
+        SignalToStartRace();
     }
-    SignalToStartRace();
-    gStart_race_sent = 1;
-#endif
 }
 
 // FUNCTION: CARMA2_HW 0x004a5280
@@ -2592,7 +2342,7 @@ extern char* gCurrent_palette_pixels;
 extern void C2_HOOK_FASTCALL FadePaletteDown(void);
 extern void C2_HOOK_FASTCALL ClearEntireScreen(void);
 extern void C2_HOOK_FASTCALL EnsureRenderPalette(void);
-extern void C2_HOOK_FASTCALL Darken(void);
+extern void C2_HOOK_FASTCALL EnsurePaletteUp(void);
 extern void C2_HOOK_FASTCALL FadePaletteUp(void);
 extern void C2_HOOK_FASTCALL FUN_004a48d0(void* pPayload, void* pMessage);
 extern void C2_HOOK_FASTCALL FUN_0049bad0(void* pPayload, void* pMessage, int pReceive_time);

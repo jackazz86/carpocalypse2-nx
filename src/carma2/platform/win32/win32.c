@@ -630,10 +630,9 @@ int C2_HOOK_FASTCALL PDDoWeLeadAnAustereExistance(void) {
 
 // FUNCTION: CARMA2_HW 0x0051c850
 void C2_HOOK_FASTCALL PDSetPaletteEntries(br_pixelmap *pPalette, int pFirst_colour, int pCount) {
-    int i;
-    PALETTEENTRY colours[256];
     tU32 *pixels = pPalette->pixels;
-
+    PALETTEENTRY colours[256];
+    int i;
     for (i = 0; i < pCount; i++) {
         tU32 c;
 
@@ -641,7 +640,7 @@ void C2_HOOK_FASTCALL PDSetPaletteEntries(br_pixelmap *pPalette, int pFirst_colo
         colours[i].peFlags = 0;
         colours[i].peRed = c >> 16;
         colours[i].peGreen = c >> 8;
-        colours[i].peBlue = c >> 0;
+        colours[i].peBlue = pixels[pFirst_colour + i];
     }
     SetPaletteEntries(gPDPalette, pFirst_colour, pCount, colours);
     BrPixelmapDoubleBuffer(gScreen, gBack_screen);
@@ -758,9 +757,11 @@ tU32 C2_HOOK_FASTCALL PDGetElapsedMilliseconds(void) {
 // FUNCTION: CARMA2_HW 0x0051a7b0
 void C2_HOOK_FASTCALL PDEnterDebugger(const char *pStr) {
     dr_dprintf("PDEnterDebugger(): %s", pStr);
-    ShowCursor(1);
+    ShowCursor(TRUE);
+#ifndef CARPOCALYPSE2_MATCHING
     __debugbreak();
-    ShowCursor(0);
+#endif
+    ShowCursor(FALSE);
 }
 
 // FUNCTION: CARMA2_HW 0x0051d4b0
@@ -941,20 +942,22 @@ static void C2_HOOK_CDECL OnWarnCallback(char *text) {
 
 // FUNCTION: CARMA2_HW 0x0051c620
 static void C2_HOOK_CDECL OnErrorCallback(char *text) {
-    const char *msg;
+    const char *str1;
+    const char *str2;
 
     dr_dprintf("*******************************************************************************");
     dr_dprintf("BRender FAILURE: '%s'", text);
     dr_dprintf("*******************************************************************************");
-    msg = "BRender error detected:";
-    if (msg == NULL) {
-        msg = "NULL str1";
+    str1 = "BRender error detected:";
+    str2 = text;
+    if (str1 == NULL) {
+        str1 = "NULL str1";
     }
-    if (text == NULL) {
-        msg = "NULL str2";
+    if (str2 == NULL) {
+        str2 = "NULL str2";
     }
     gIsFatalError = 1;
-    sprintf(gFatalErrorMessage, "%s\n%s", msg, text);
+    sprintf(gFatalErrorMessage, "%s\n%s", str1, str2);
     gExit_code = 700;
     if (gBack_screen != NULL && gBack_screen->pixels != NULL) {
         PossibleUnlock(1);
@@ -976,11 +979,7 @@ void C2_HOOK_FASTCALL PDInstallErrorHandlers(void) {
 // FUNCTION: CARMA2_HW 0x0051c290
 int C2_HOOK_FASTCALL PDInitScreenVars(int pArgc, const char **pArgv) {
     gGraf_spec_index = gDefault_spec_index;
-#ifdef CARPOCALYPSE2_MATCHING
-    gGraf_spec_index = gDefault_spec_index;
-#else
-    gGraf_data_index = gDefault_data_index;
-#endif
+    gGraf_data_index = gDefault_spec_index;
     return 1;
 }
 
@@ -1186,6 +1185,27 @@ int C2_HOOK_FASTCALL PDmemicmp(const char* str1, const char* str2, size_t count)
 int C2_HOOK_CDECL PDMissingMaterial(const char* pName) {
 
     dr_dprintf("SOMETHING MISSING WARNING - Can't find material '%s'", pName);
+    return 0;
+}
+
+// FUNCTION: CARMA2_HW 0x0051a7f0
+int C2_HOOK_CDECL PDMissingTable(const char* pName) {
+
+    dr_dprintf("SOMETHING MISSING WARNING - Can't find shade table '%s'", pName);
+    return 0;
+}
+
+// FUNCTION: CARMA2_HW 0x0051a810
+int C2_HOOK_CDECL PDMissingModel(const char* pName) {
+
+    dr_dprintf("SOMETHING MISSING WARNING - Can't find model '%s'", pName);
+    return 0;
+}
+
+// FUNCTION: CARMA2_HW 0x0051a830
+int C2_HOOK_CDECL PDMissingMap(const char* pName) {
+
+    dr_dprintf("SOMETHING MISSING WARNING - Can't find pixelmap '%s'", pName);
     return 0;
 }
 

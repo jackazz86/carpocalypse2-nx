@@ -164,38 +164,39 @@ void C2_HOOK_FASTCALL GetModelTextureArea(br_model* pModel, int* pArea_1, int* p
 
     for (i = 0; i < V11MODEL(pModel)->ngroups; i++) {
         int j;
-        v11group* v11g = &V11MODEL(pModel)->groups[i];
+        fmt_vertex* vertices = V11MODEL(pModel)->groups[i].vertices;
+        v11face* v11f = V11MODEL(pModel)->groups[i].faces;
 
-        for (j = 0; j < v11g->nfaces; j++) {
+        for (j = V11MODEL(pModel)->groups[i].nfaces; j > 0; j--, v11f++) {
             int k;
-            float min_x =  10000.f;
-            float max_x = -10000.f;
-            float min_y =  10000.f;
-            float max_y = -10000.f;
-            v11face* v11f = &v11g->faces[j];
+            br_vector2 min = {{ 10000.f, 10000.f }};
+            br_vector2 max = {{ -10000.f, -10000.f }};
             int dx;
             int dy;
+            int area;
 
             for (k = 0; k < 3; k++) {
-                br_uint_16 vertex_i = v11f->vertices[k];
+                fmt_vertex* vertex = vertices + v11f->vertices[k];
 
-                if (v11g->vertices[vertex_i].map.v[0] < min_x) {
-                    min_x = v11g->vertices[vertex_i].map.v[0];
+                if (vertex->map.v[0] < min.v[0]) {
+                    min.v[0] = vertex->map.v[0];
                 }
-                if (v11g->vertices[vertex_i].map.v[0] > max_x) {
-                    max_x = v11g->vertices[vertex_i].map.v[0];
+                if (vertex->map.v[0] > max.v[0]) {
+                    max.v[0] = vertex->map.v[0];
                 }
-                if (v11g->vertices[vertex_i].map.v[1] < min_y) {
-                    min_y = v11g->vertices[vertex_i].map.v[1];
+                if (vertex->map.v[1] < min.v[1]) {
+                    min.v[1] = vertex->map.v[1];
                 }
-                if (v11g->vertices[vertex_i].map.v[1] > max_y) {
-                    max_y = v11g->vertices[vertex_i].map.v[1];
+                if (vertex->map.v[1] > max.v[1]) {
+                    max.v[1] = vertex->map.v[1];
                 }
             }
-            dy = (int)(max_y - min_y + 0.9);
-            dx = (int)(max_x - min_x + 0.9);
-            *pArea_1 += dx * dy;
-            *pArea_2 += dx * dy;
+            /* The originals subtract a negative double-precision constant. */
+            dy = (int)(max.v[1] - min.v[1] - -0.9);
+            dx = (int)(max.v[0] - min.v[0] - -0.9);
+            area = dx * dy;
+            *pArea_1 += area;
+            *pArea_2 += area;
         }
     }
     *pArea_1 += 50;
@@ -232,43 +233,48 @@ void C2_HOOK_FASTCALL GetGlassFragmentCounts(int* pVisible_count, int* pActive_c
 // FUNCTION: CARMA2_HW 0x004f5cb0
 void C2_HOOK_FASTCALL SetSmashableModel(br_actor* pActor) {
     int i;
+    tSmashable_item_spec* spec;
 
     if (pActor->model == NULL || pActor->model->identifier == NULL) {
         return;
     }
-    for (i = 0; i < gCount_track_smashable_environment_specs; i++) {
-        tSmashable_item_spec* spec;
+    i = 0;
+    if (i < gCount_track_smashable_environment_specs) {
+        spec = gTrack_smashable_environment_specs;
+        do {
+            if (spec->trigger_type == kSmashableTrigger_Model
+                    && spec->trigger_object.model == pActor->model) {
+                char s[64];
+                char s2[64];
+                int len;
 
-        spec = &gTrack_smashable_environment_specs[i];
-        if (spec->trigger_type == kSmashableTrigger_Model && spec->trigger_object.model == pActor->model) {
-            char s[64];
-            char s2[64];
-            size_t len;
+                strcpy(s, pActor->identifier);
+                len = strlen(s);
+                if (len < 4) {
+                    sprintf(s, "Smash material %s has a name that is less than 4 characters long", pActor->identifier);
+                    PDFatalError(s);
+                }
+                strcpy(s2, &s[len - 4]);
+                sprintf(&s[len - 4], "        ");
+                sprintf(&s[5], "%cx", '|');
+                s[6] = i + 1;
+                strcat(s, s2);
+                s[11] = '\0';
+                if (strlen(pActor->identifier) < 12) {
+                    BrResFree(pActor->identifier);
+                    pActor->identifier = BrResStrDup(pActor, s);
+                } else {
+                    strcpy(pActor->identifier, s);
+                }
 
-            strcpy(s, pActor->identifier);
-            len = strlen(s);
-            if (len < 4) {
-                sprintf(s, "Smash material %s has a name that is less than 4 characters long", pActor->identifier);
-                PDFatalError(s);
+                if ((gCurrent_race.race_spec->race_type >= kRaceType_Smash && (tU16)spec->mode_data.shrapnel.connotations.variable_changes.runtime_changes[0].field_0x2 == gCurrent_race.race_spec->options.smash_and_peds.var_smash_number)
+                        || (gNet_mode != eNet_mode_none && gCurrent_net_game->type == eNet_game_type_2 && spec->mode_data.shrapnel.connotations.variable_changes.runtime_changes[0].field_0x2 == 1)) {
+                    AddSmashableRaceTarget(pActor->model, pActor, -1);
+                }
             }
-            strcpy(s2, &s[len - 4]);
-            sprintf(&s[len - 4], "        ");
-            sprintf(&s[5], "%cx", '|');
-            s[6] = i + 1;
-            strcat(s, s2);
-            s[11] = '\0';
-            if (strlen(pActor->identifier) < 12) {
-                BrResFree(pActor->identifier);
-                pActor->identifier = BrResStrDup(pActor, s);
-            } else {
-                strcpy(pActor->identifier, s);
-            }
-
-            if ((gCurrent_race.race_spec->race_type > 3 && spec->mode_data.field_0x14 == gCurrent_race.race_spec->options.cars.count_opponents)
-                    || (gNet_mode != eNet_mode_none && gCurrent_net_game->type == eNet_game_type_2 && spec->mode_data.field_0x14 == 1)) {
-                AddSmashableRaceTarget(pActor->model, pActor, -1);
-            }
-        }
+            i++;
+            spec++;
+        } while (i < gCount_track_smashable_environment_specs);
     }
 }
 
@@ -500,54 +506,63 @@ void C2_HOOK_FASTCALL DisposeColumns(tTrack_spec* pTrack_spec) {
 
 
 // FUNCTION: CARMA2_HW 0x0040e000
-void C2_HOOK_FASTCALL ProcessNearbyActors(tTrack_spec* pTrack, br_vector3* pPos, float pMax_dist, int pMatch_type, int pIdentifier_value, int pIdentifier_index, int pMatch_flags, tNearbyActors_cbfn* pCallback, void* pContext) {
+int C2_HOOK_FASTCALL ProcessNearbyActors(tTrack_spec* pTrack, br_vector3* pPos, float pMax_dist, int pMatch_type, char pIdentifier_value, tS8 pIdentifier_index, tU16 pMatch_flags, tNearbyActors_cbfn* pCallback, void* pContext) {
 
     tFoundAnActor_context found_an_actor_context;
     float p;
+    float column_origin;
     int x, xmin, xmax;
     int z, zmin, zmax;
 
-    found_an_actor_context.identifier_index = pIdentifier_index;
+    found_an_actor_context.match_type = pMatch_type;
     found_an_actor_context.identifier_value = pIdentifier_value;
-    found_an_actor_context.max_dist_squared = pMax_dist * pMax_dist;
+    found_an_actor_context.identifier_index = pIdentifier_index;
+    found_an_actor_context.match_flags = pMatch_flags;
+    found_an_actor_context.pos = pPos;
+    found_an_actor_context.callback_context = pContext;
+    found_an_actor_context.callback = (int (C2_HOOK_FASTCALL *)(br_actor*, void*))pCallback;
+    found_an_actor_context.max_dist_axis = pMax_dist;
     x = (int)((pPos->v[0] - pTrack->origin_x) / pTrack->column_size_x);
-    p = pTrack->origin_x + (float)x * pTrack->column_size_x;
+    found_an_actor_context.max_dist_squared = pMax_dist * pMax_dist;
+    column_origin = pTrack->origin_x + (float)x * pTrack->column_size_x;
+    p = column_origin;
     xmin = x;
-    while (pPos->v[0] < p + pMax_dist) {
+    while (p + pMax_dist > pPos->v[0]) {
         if (xmin == 0) {
             break;
         }
         p -= pTrack->column_size_x;
         xmin -= 1;
     }
-    p = pTrack->origin_x + (float)x * pTrack->column_size_x + pTrack->column_size_x;
+    p = pTrack->column_size_x + column_origin;
     xmax = x;
     while (pPos->v[0] + pMax_dist > p) {
         if (xmax + 1 >= pTrack->ncolumns_x) {
             break;
         }
         p += pTrack->column_size_x;
-        xmin += 1;
+        xmax += 1;
     }
 
     z = (int)((pPos->v[2] - pTrack->origin_z) / pTrack->column_size_z);
-    p = pTrack->origin_z + (float)z * pTrack->column_size_z;
+    column_origin = pTrack->origin_z + (float)z * pTrack->column_size_z;
+    p = column_origin;
     zmin = z;
-    while (pPos->v[2] < p + pMax_dist) {
+    while (p + pMax_dist > pPos->v[2]) {
         if (zmin == 0) {
             break;
         }
         p -= pTrack->column_size_z;
         zmin -= 1;
     }
-    p = pTrack->origin_z + (float)z * pTrack->column_size_z + pTrack->column_size_z;
+    p = pTrack->column_size_z + column_origin;
     zmax = z;
     while (pPos->v[2] + pMax_dist > p) {
         if (zmax + 1 >= pTrack->ncolumns_z) {
             break;
         }
         p += pTrack->column_size_z;
-        zmin += 1;
+        zmax += 1;
     }
     if (xmin < 0) {
         xmin = 0;
@@ -566,25 +581,21 @@ void C2_HOOK_FASTCALL ProcessNearbyActors(tTrack_spec* pTrack, br_vector3* pPos,
     }
     if (zmax < 0) {
         zmax = 0;
-    } else if (xmax >= pTrack->ncolumns_z) {
+    } else if (zmax >= pTrack->ncolumns_z) {
         zmax = pTrack->ncolumns_z - 1;
     }
 
-    found_an_actor_context.match_type = pMatch_type;
-    found_an_actor_context.match_flags = pMatch_flags;
-    found_an_actor_context.max_dist_axis = pMax_dist;
-    found_an_actor_context.pos = pPos;
-    found_an_actor_context.callback = (int (*)(br_actor*, void*))pCallback;
-    found_an_actor_context.callback_context = pContext;
-    for (x = xmin; x < xmax; x++) {
-        for (z = zmin; z < zmax; z++) {
+    for (x = xmin; x <= xmax; x++) {
+        for (z = zmin; z <= zmax; z++) {
             if (pTrack->columns[z][x].actor_0x0 != NULL) {
-                if (DRActorEnumRecurse(pTrack->columns[z][x].actor_0x0, FoundAnActor, &found_an_actor_context)) {
-                    return;
+                p = (float)(tU32)DRActorEnumRecurse(pTrack->columns[z][x].actor_0x0, FoundAnActor, &found_an_actor_context);
+                if (p != 0.0f) {
+                    return (int)p;
                 }
             }
         }
     }
+    return 0;
 }
 
 // FUNCTION: CARMA2_HW 0x0040e290
@@ -650,13 +661,16 @@ void C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack_spec, br
     br_vector3 edge_after;
     br_camera* camera;
     br_scalar tan_fov_ish;
+    br_scalar scale;
     tU8 x;
     tU8 z;
-//    br_actor* result;
+    tU8 idx_x;
+    tU8 idx_z;
+    br_actor* a;
 
     camera = (br_camera*)pCamera->type_data;
     if (pTrack_spec->columns == NULL) {
-        BrZbSceneRenderAdd(pWorld);
+        BrZbsSceneRenderAdd(pWorld);
     } else {
         XZToColumnXZ(&column_x, &column_z, pCamera_to_world->m[3][0], pCamera_to_world->m[3][2], pTrack_spec);
         min_x = column_x;
@@ -665,10 +679,11 @@ void C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack_spec, br
         max_z = column_z;
         tan_fov_ish = BR_SIN(camera->field_of_view / 2) / BR_COS(camera->field_of_view / 2);
 
-        edge_after.v[0] = tan_fov_ish * camera->aspect;
         edge_after.v[1] = tan_fov_ish;
+        edge_after.v[0] = tan_fov_ish * camera->aspect;
         edge_after.v[2] = -1.0;
-        BrVector3Scale(&edge_before, &edge_after, camera->yon_z * gYon_factor);
+        scale = camera->yon_z * gYon_factor;
+        BrVector3Scale(&edge_before, &edge_after, scale);
         BrMatrix34ApplyV(&edge_after, &edge_before, pCamera_to_world);
         XZToColumnXZ(&column_x, &column_z, pCamera_to_world->m[3][0] + edge_after.v[0], pCamera_to_world->m[3][2] + edge_after.v[2], pTrack_spec);
         if (column_x < min_x) {
@@ -725,21 +740,21 @@ void C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack_spec, br
         if (min_x > 0) {
             min_x--;
         }
-        if (pTrack_spec->ncolumns_x - 1 > max_x) {
+        if (max_x < pTrack_spec->ncolumns_x - 1) {
             max_x++;
         }
         if (min_z > 0) {
             min_z--;
         }
-        if (pTrack_spec->ncolumns_z - 1 > max_z) {
+        if (max_z < pTrack_spec->ncolumns_z - 1) {
             max_z++;
         }
-        if ((float)fabs(pCamera_to_world->m[2][0]) <= (float)fabs(pCamera_to_world->m[2][2])) {
-            for (z = min_z; z <= max_z; z++) {
-                for (x = min_x; x <= max_x; x++) {
-                    tU8 idx_x = pCamera_to_world->m[2][0] > 0.f ? x : (max_x + min_x - x);
-                    tU8 idx_z = pCamera_to_world->m[2][2] > 0.f ? z : (max_z + min_z - z);
-                    br_actor* a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
+        if ((float)fabs(pCamera_to_world->m[2][0]) > (float)fabs(pCamera_to_world->m[2][2])) {
+            for (x = min_x; x <= max_x; x++) {
+                for (z = min_z; z <= max_z; z++) {
+                    idx_x = (tU8)(pCamera_to_world->m[2][0] > 0.f ? x : min_x + max_x - x);
+                    idx_z = (tU8)(pCamera_to_world->m[2][2] > 0.f ? z : min_z + max_z - z);
+                    a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
                     if (a != NULL) {
                         if (gRender_alternative_track_actors) {
                             BrZbsSceneRenderAdd(a);
@@ -750,11 +765,11 @@ void C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack_spec, br
                 }
             }
         } else {
-            for (x = min_x; x <= max_x; x++) {
-                for (z = min_z; z <= max_z; z++) {
-                    tU8 idx_x = pCamera_to_world->m[2][0] > 0.f ? x : (max_x + min_x - x);
-                    tU8 idx_z = pCamera_to_world->m[2][2] > 0.f ? z : (max_z + min_z - z);
-                    br_actor* a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
+            for (z = min_z; z <= max_z; z++) {
+                for (x = min_x; x <= max_x; x++) {
+                    idx_x = (tU8)(pCamera_to_world->m[2][0] > 0.f ? x : min_x + max_x - x);
+                    idx_z = (tU8)(pCamera_to_world->m[2][2] > 0.f ? z : min_z + max_z - z);
+                    a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
                     if (a != NULL) {
                         if (gRender_alternative_track_actors) {
                             BrZbsSceneRenderAdd(a);

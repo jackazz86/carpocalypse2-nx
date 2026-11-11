@@ -11,8 +11,10 @@
 #include "finteray.h"
 
 #include "globvars.h"
+#include "globvrkm.h"
 #include "globvrpb.h"
 #include "graphics.h"
+#include "input.h"
 #include "loading.h"
 #include "physics.h"
 #include "phil.h"
@@ -1524,25 +1526,27 @@ int C2_HOOK_FASTCALL DoToPeds(tCar_spec* pCar_spec, int pOnly_alive, float pMax_
 // FUNCTION: CARMA2_HW 0x004ca9f0
 void C2_HOOK_FASTCALL ReadPedSpecs(FILE* pF) {
     int i;
+    int j;
+    int index;
+    int len;
+    int exclusions_ok_when_scared;
     char s[256];
-    char s2[256];
+    char s2[32];
+
+    C2_HOOK_BUG_ON(sizeof(tRace_ped_spec) != 0x20);
+    C2_HOOK_BUG_ON(sizeof(tRace_spec_exclusion_material) != 8);
+    C2_HOOK_BUG_ON(sizeof(tPed_movement_spec) != 0x14);
+    C2_HOOK_BUG_ON(sizeof(tPed_group_spec) != 8);
+    C2_HOOK_BUG_ON(sizeof(tPedestrian) != 0x54);
 
     /* Number of ped spawn sets */
     gCount_race_pedestrian_specs = GetAnInt(pF);
-
-    C2_HOOK_BUG_ON(sizeof(tRace_ped_spec) != 0x20);
     gRace_pedestrian_specs = BrMemAllocate(gCount_race_pedestrian_specs * sizeof(tRace_ped_spec), kMem_misc_poly_ped);
-
     for (i = 0; i < gCount_race_pedestrian_specs; i++) {
-        tRace_ped_spec* spec = &gRace_pedestrian_specs[i];
-        int index;
-        int j;
-        int exclusions_ok_when_scared = 1;
-
         /* Material name */
         GetAString(pF, s);
-        spec->spawn_material = BrMaterialFind(s);
-        if (spec->spawn_material == NULL) {
+        gRace_pedestrian_specs[i].spawn_material = BrMaterialFind(s);
+        if (gRace_pedestrian_specs[i].spawn_material == NULL) {
             FatalError(kFatalError_CannotFindPedSpawnMaterial_S, s);
         }
 
@@ -1551,79 +1555,64 @@ void C2_HOOK_FASTCALL ReadPedSpecs(FILE* pF) {
         if (index < 0 || index >= gPed_movements_count) {
             FatalError(kFatalError_CannotMovePedIndexOutOfRangeForMaterial_S, s);
         }
-        spec->movement = &gPed_movements[index];
+        gRace_pedestrian_specs[i].movement = &gPed_movements[index];
 
         /* Group index */
         index = GetAnInt(pF);
         if (index < 0 || index >= gPed_groups_count) {
             FatalError(kFatalError_CannotGroupPedIndexOutOfRangeForMaterial_S, s);
         }
-        spec->group = &gPed_groups[index];
+        gRace_pedestrian_specs[i].group = &gPed_groups[index];
 
         /* Peds per 100 square metres */
-        spec->density = GetAScalar(pF);
-
-        spec->field_0x10 = 0;
+        gRace_pedestrian_specs[i].density = GetAScalar(pF);
+        gRace_pedestrian_specs[i].field_0x10 = 0;
 
         /* Number of exclusion materials */
-        spec->exclusion.count_exclusion_materials = GetAnInt(pF);
-
-        spec->exclusion.exclusion_materials = BrMemAllocate(spec->exclusion.count_exclusion_materials * sizeof(tRace_spec_exclusion_material), kMem_misc_poly_ped);
-        C2_HOOK_BUG_ON(sizeof(tRace_spec_exclusion_material) != 8);
-
-        exclusions_ok_when_scared = 1;
-
-        for (j = 0; j < spec->exclusion.count_exclusion_materials; j++) {
-            tRace_spec_exclusion_material* exclusion = &spec->exclusion.exclusion_materials[j];
-
+        gRace_pedestrian_specs[i].exclusion.count_exclusion_materials = (tU8)GetAnInt(pF);
+        gRace_pedestrian_specs[i].exclusion.exclusion_materials = BrMemAllocate(gRace_pedestrian_specs[i].exclusion.count_exclusion_materials * sizeof(tRace_spec_exclusion_material), kMem_misc_poly_ped);
+        exclusions_ok_when_scared = 0x1;
+        for (j = 0; j < gRace_pedestrian_specs[i].exclusion.count_exclusion_materials; j++) {
             /* Exclusion flags (1 = OK when scared) */
-            exclusion->flags = GetAnInt(pF);
-            exclusions_ok_when_scared &= exclusion->flags;
+            gRace_pedestrian_specs[i].exclusion.exclusion_materials[j].flags = (tU8)GetAnInt(pF);
+            exclusions_ok_when_scared &= gRace_pedestrian_specs[i].exclusion.exclusion_materials[j].flags;
 
             /* Exclusion material #1 name */
             GetAString(pF, s2);
-            exclusion->material = BrMaterialFind(s2);
-            if (exclusion->material == NULL) {
+            gRace_pedestrian_specs[i].exclusion.exclusion_materials[j].material = BrMaterialFind(s2);
+            if (gRace_pedestrian_specs[i].exclusion.exclusion_materials[j].material == NULL) {
                 FatalError(kFatalError_CannotFindPedSpawnMaterial_S, s2);
             }
         }
-        if (exclusions_ok_when_scared) {
-            spec->exclusion.exclusions_ok_when_scared = 1;
+        if (exclusions_ok_when_scared & 0x1) {
+            gRace_pedestrian_specs[i].exclusion.exclusions_ok_when_scared = 1;
         }
 
         /* Number of exception materials */
-        spec->exclusion.count_exception_materials = GetAnInt(pF);
-        spec->exclusion.exception_materials = BrMemAllocate(spec->exclusion.count_exception_materials * sizeof(br_material*), kMem_misc_poly_ped);
-
-        for (j = 0; j < spec->exclusion.count_exception_materials; j++) {
-
+        gRace_pedestrian_specs[i].exclusion.count_exception_materials = (tU8)GetAnInt(pF);
+        gRace_pedestrian_specs[i].exclusion.exception_materials = BrMemAllocate(gRace_pedestrian_specs[i].exclusion.count_exception_materials * sizeof(br_material*), kMem_misc_poly_ped);
+        for (j = 0; j < gRace_pedestrian_specs[i].exclusion.count_exception_materials; j++) {
             GetAString(pF, s2);
-            spec->exclusion.exception_materials[j] = BrMaterialFind(s2);
-            if (spec->exclusion.exception_materials[j] == NULL) {
+            gRace_pedestrian_specs[i].exclusion.exception_materials[j] = BrMaterialFind(s2);
+            if (gRace_pedestrian_specs[i].exclusion.exception_materials[j] == NULL) {
                 FatalError(kFatalError_CannotFindPedSpawnMaterial_S, s2);
             }
         }
     }
-
     for (i = 0; i < gCount_race_pedestrian_specs; i++) {
-        tRace_ped_spec* spec = &gRace_pedestrian_specs[i];
-        size_t len;
-
-        len = strlen(spec->spawn_material->identifier);
+        len = strlen(gRace_pedestrian_specs[i].spawn_material->identifier);
         if (len < 4) {
             len = 4;
         }
-        if (len - 4 < 8) {
-            strcpy(s2, spec->spawn_material->identifier);
-            strcpy(&s2[len], "xxxxxxxx.MAT");
-            BrResFree(spec->spawn_material->identifier);
-            spec->spawn_material->identifier = BrResStrDup(spec->spawn_material, s2);
+        if (len - 4 <= 7) {
+            strcpy(s2, gRace_pedestrian_specs[i].spawn_material->identifier);
+            strcpy(&s2[len - 4], "xxxxxxxx.MAT");
+            BrResFree(gRace_pedestrian_specs[i].spawn_material->identifier);
+            gRace_pedestrian_specs[i].spawn_material->identifier = BrResStrDup(gRace_pedestrian_specs[i].spawn_material, s2);
         }
-        spec->spawn_material->identifier[7] = '?';
+        gRace_pedestrian_specs[i].spawn_material->identifier[7] = '?';
     }
-
     gPedestrian_array = BrMemAllocate(PEDESTRIAN_MAX_COUNT * sizeof(tPedestrian), kMem_ped_array);
-    C2_HOOK_BUG_ON(sizeof(tPedestrian) != 0x54);
 }
 
 // FUNCTION: CARMA2_HW 0x00407900
@@ -2369,8 +2358,13 @@ void C2_HOOK_FASTCALL SetCharacterDirection(tPed_character_instance* pPed, const
 
 // FUNCTION: CARMA2_HW 0x004d5730
 int C2_HOOK_FASTCALL OrientationChanged(const br_matrix34* pOrientation_1, const br_matrix34* pOrientation_2, float pCos_angle) {
-
-    return ORIENTATION_CHANGED(pOrientation_1, pOrientation_2, pCos_angle);
+    if (BrVector3Dot((br_vector3*)pOrientation_1->m[0], (br_vector3*)pOrientation_2->m[0]) < pCos_angle
+        || BrVector3Dot((br_vector3*)pOrientation_1->m[1], (br_vector3*)pOrientation_2->m[1]) < pCos_angle
+        || BrVector3Dot((br_vector3*)pOrientation_1->m[2], (br_vector3*)pOrientation_2->m[2]) < pCos_angle) {
+        return 1;
+    } else {
+        return 0;
+    }
 }
 
 // FUNCTION: CARMA2_HW 0x004d57c0
@@ -2850,6 +2844,118 @@ void C2_HOOK_FASTCALL FUN_004d63a0(void) {
     ((void (C2_HOOK_CDECL *)(tPed_character_instance*, int))SetCharacterPhysicsLevelAR)(ped->character, 5);
 }
 
+// FUNCTION: CARMA2_HW 0x004d63e0
+void C2_HOOK_FASTCALL GetPedestrianDebugInfo(char* pBuffer, int pPed_index) {
+    tPedestrian* ped;
+    tPedestrian* candidate;
+    br_scalar nearest_distance;
+    br_scalar distance;
+    char physics_mode[32];
+    char action[32];
+    int usage[4];
+    int counts[4];
+    char warnings[32];
+    int i;
+    int j;
+
+    C2_HOOK_BUG_ON(CARPOCALYPSE2_ASIZE(gPed_cache_sizes_1) != 4);
+    C2_HOOK_BUG_ON(sizeof(tPed_face_cache_0x34) != 0x34);
+    C2_HOOK_BUG_ON(sizeof(tPedestrian) != 0x54);
+
+    ped = NULL;
+    if (PDKeyDown(4)) {
+        for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gPed_cache_sizes_1); i++) {
+            counts[i] = 0;
+            for (j = 0; j < gPed_cache_sizes_1[i]; j++) {
+                if (gPed_face_cache_heads[i][j].field_0x14 != NULL) {
+                    counts[i]++;
+                }
+            }
+            usage[i] = counts[i] * 100 / gPed_cache_sizes_1[i];
+        }
+        if (gPed_face_cache_flags & 0x1) {
+            strcpy(warnings, "SATURATION!!  ");
+        } else {
+            strcpy(warnings, "");
+        }
+        if (gPed_face_cache_flags & 0x2) {
+            strcat(warnings, "OVERFLOW!!  ");
+        }
+        sprintf(pBuffer, "Cache states: %d%%, %d%%, %d%%, %d%%   %s", usage[0], usage[1], usage[2], usage[3], warnings);
+        gPed_face_cache_flags = 0;
+    } else {
+        if (pPed_index < 0) {
+            nearest_distance = 10000000.f;
+            for (i = 0, candidate = gPedestrian_array; i < gPed_count; i++, candidate++) {
+                if (candidate->flags & 0x1) {
+                    distance = Vector3DistanceSquared((br_vector3*)gCar_to_view->collision_info->actor->t.t.mat.m[3], &candidate->pos);
+                    if (distance < nearest_distance) {
+                        ped = candidate;
+                        nearest_distance = distance;
+                    }
+                }
+            }
+        } else {
+            ped = &gPedestrian_array[pPed_index];
+        }
+        if (ped != NULL) {
+            switch (ped->action) {
+            case ePed_action_walking:
+                strcpy(action, "walking");
+                break;
+            case ePed_action_running:
+                strcpy(action, "running");
+                break;
+            case ePed_action_panicking:
+                strcpy(action, "panicking");
+                break;
+            case ePed_action_falling:
+                strcpy(action, "falling");
+                break;
+            case ePed_action_getting_up:
+                strcpy(action, "getting up");
+                break;
+            case ePed_action_impacting:
+                strcpy(action, "impacting");
+                break;
+            case ePed_action_dead:
+                strcpy(action, "dead");
+                break;
+            }
+            if (ped->character->field_0x4 < 0) {
+                strcpy(physics_mode, "INACTIVE");
+            } else {
+                switch (ped->character->field_0x14) {
+                case 0:
+                    strcpy(physics_mode, "PHYSICS OFF");
+                    break;
+                case 1:
+                    strcpy(physics_mode, "PASSIVE SIMPLE");
+                    break;
+                case 2:
+                    strcpy(physics_mode, "PASSIVE BONED");
+                    break;
+                case 5:
+                    strcpy(physics_mode, "ACTIVE SIMPLE");
+                    break;
+                case 6:
+                    strcpy(physics_mode, "ACTIVE BONED");
+                    break;
+                }
+            }
+            sprintf(pBuffer, "Ped #%d: %s, %s, %s", (int)(ped - gPedestrian_array), ped->character->personality->name, action, physics_mode);
+        }
+    }
+}
+
+// FUNCTION: CARMA2_HW 0x004d6820
+void C2_HOOK_FASTCALL ShowActivePedCount(void) {
+    char text[256];
+
+    sprintf(text, "%d out of %d peds are active", gCount_active_peds, gPed_count);
+    NewTextHeadupSlot2(4, 0, 1000, -4, text, 0);
+}
+
 // FUNCTION: CARMA2_HW 0x004d69b0
 void C2_HOOK_FASTCALL ScalePeds(br_vector3* scale) {
     br_scalar s[3];
@@ -3214,7 +3320,7 @@ void C2_HOOK_FASTCALL EtherealiseMaterial1(void* pMaterial) {
 // FUNCTION: CARMA2_HW 0x004d6b90
 void C2_HOOK_FASTCALL EtherealiseCharacter1(void* pCharacter) {
 
-    *(tU32*)((char*)pCharacter + 0x19c) |= 4;
+    ((tPhysics_object*)pCharacter)->flags |= 4;
 }
 
 // FUNCTION: CARMA2_HW 0x004d6ba0
@@ -3231,7 +3337,7 @@ void C2_HOOK_FASTCALL DeetherealiseMaterial1(void* pMaterial) {
 // FUNCTION: CARMA2_HW 0x004d6c00
 void C2_HOOK_FASTCALL DeetherealiseCharacter1(void* pCharacter) {
 
-    *(tU32*)((char*)pCharacter + 0x19c) &= ~4;
+    ((tPhysics_object*)pCharacter)->flags &= ~4;
 }
 
 // FUNCTION: CARMA2_HW 0x004d6c10
@@ -5642,7 +5748,9 @@ void C2_HOOK_FASTCALL CBLoadPersonality(tPed_personality* pPersonality, FILE* pF
     char s[256];
     tPath_name path;
     FILE* sound_f;
+    tPed_personality_sounds* sounds;
     int i;
+    int j;
 
 #ifndef CARPOCALYPSE2_MATCHING
     C2_HOOK_BUG_ON(sizeof(tPed_personality_sounds) != 0x84);
@@ -5662,22 +5770,20 @@ void C2_HOOK_FASTCALL CBLoadPersonality(tPed_personality* pPersonality, FILE* pF
         FatalError(kFatalError_CannotOpenPedFile_S, s);
     }
 
-    pPersonality->sounds = BrMemAllocate(sizeof(tPed_personality_sounds), kMem_misc_poly_ped);
-
-    for (i = 0; i < CARPOCALYPSE2_ASIZE(pPersonality->sounds->sounds); i++) {
-        int j;
-
-        pPersonality->sounds->sounds[i].count_sounds = GetAnInt(sound_f);
-        for (j = 0; j < pPersonality->sounds->sounds[i].count_sounds; j++) {
-            pPersonality->sounds->sounds[i].sounds[j] = LoadSingleSound(&gPedStorage, GetAnInt(sound_f));
+    sounds = BrMemAllocate(sizeof(*sounds), kMem_misc_poly_ped);
+    pPersonality->sounds = sounds;
+    for (i = 0; i < CARPOCALYPSE2_ASIZE(sounds->sounds); i++) {
+        sounds->sounds[i].count_sounds = (tU16)GetAnInt(sound_f);
+        for (j = 0; j < sounds->sounds[i].count_sounds; j++) {
+            sounds->sounds[i].sounds[j] = (tU16)LoadSingleSound(&gPedStorage, GetAnInt(sound_f));
         }
     }
     PFfclose(sound_f);
 
     pPersonality->jump_height = 0.f;
-    while (!PFfeof(pF)) {
+    if (!PFfeof(pF)) {
         GetAString(pF, s);
-        if (DRStricmp(s,"JUMPHEIGHT") == 0) {
+        if (DRStricmp(s, "JUMPHEIGHT") == 0) {
             pPersonality->jump_height = GetAScalar(pF);
         }
     }
@@ -7567,9 +7673,9 @@ int C2_HOOK_FASTCALL NapalmPedestrianNearCar(tCar_spec* car) {
             bolt->actors[0]->t.t.translate.t.v[1] = car->pos.v[1];
             bolt->actors[0]->t.t.translate.t.v[2] = car->pos.v[2];
             if (car != NULL && car->driver == eDriver_local_human) {
-                DRS3StartSound(gCar_outlet, 0xe75);
+                DRS3StartSound(gXXX_outlet, 0xe75);
             } else {
-                DRS3StartSound3D(gCar_outlet, 0xe75, &car->pos, &gZero_v__car, 1, 0xff, 0x10000, 0x10000);
+                DRS3StartSound3D(gXXX_outlet, 0xe75, &car->pos, &gZero_v__car, 1, 0xff, 0x10000, 0x10000);
             }
             return 1;
         }
@@ -7953,24 +8059,37 @@ void C2_HOOK_FASTCALL SetPedXZDirection(tPedestrian* pPed, br_vector3* pDir, flo
     }
 }
 
+#define PedNormaliseVector3(v1, v2)                              \
+    do {                                                         \
+        br_scalar _scale;                                        \
+        _scale = BR_LENGTH3((v2)->v[0], (v2)->v[1], (v2)->v[2]); \
+        if (_scale > gPed_direction_length_epsilon) {            \
+            _scale = gPed_kill_min_height / _scale;              \
+            (v1)->v[0] = (v2)->v[0] * _scale;                    \
+            (v1)->v[1] = (v2)->v[1] * _scale;                    \
+            (v1)->v[2] = (v2)->v[2] * _scale;                    \
+        } else {                                                 \
+            (v1)->v[0] = 1.0f;                                   \
+            (v1)->v[1] = 0.0f;                                   \
+            (v1)->v[2] = 0.0f;                                   \
+        }                                                        \
+    } while (0)
+
 // FUNCTION: CARMA2_HW 0x004cfab0
 float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) {
-    tPed_cache_006944c0* cache;
-    tPed_face_cache_0x34* head;
-    tFace_ref* face;
     br_vector3 dir;
+    float len;
     float best;
     float result;
-    float len;
     float nx;
     float nz;
     br_matrix34* mat;
-    br_vector3* pMatVec;
     tFace_ref* entry;
+    br_vector3* pMatVec;
+    tPed_face_cache_0x34* head;
     int i;
     int matched;
     int use_cache;
-    br_vector3 cross;
     br_vector3 norm;
     br_vector3 neg;
     br_vector3 plane;
@@ -7992,50 +8111,34 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
     int idx1;
     int idx2;
     int cell_count;
-    tPed_flag_cell* cell;
-    union {
-        double d;
-        int i;
-    } u;
+    tPed_proximity_side_cache* cell;
+    double probe_distance;
+    int probe_done;
     int flag;
     int is_running;
 
-#ifdef __SWITCH__
-    /* reads pointers through a structure laid out for 32 bits (work in progress upstream): crashes on 64 bit */
-    return 10000.0f;
-#endif
-    cache = pPed->field_0x0c;
-    head = cache->field_0xb0;
-    if (head == NULL) {
-        return 10000.0f;
+    head = pPed->field_0x0c->field_0xb0;
+    if (head == NULL || head->field_0x30 == NULL) {
+        return gPedProximity_no_hit_distance;
     }
-    face = head->field_0x30;
-    if (face == NULL) {
-        return 10000.0f;
-    }
-    cache->field_0x00.v[0] = face->normal.v[0];
-    cache->field_0x00.v[1] = face->normal.v[1];
-    cache->field_0x00.v[2] = face->normal.v[2];
+    BrVector3Copy(&pPed->field_0x0c->field_0x00, &head->field_0x30->normal);
     if (pArg2 != NULL) {
-        BrVector3Normalise(&dir, pArg2);
+        PedNormaliseVector3(&dir, pArg2);
     } else {
-        BrVector3Normalise(&dir, &pPed->character->field_0xc0);
+        PedNormaliseVector3(&dir, &pPed->character->field_0xc0);
     }
     best = 10000.0f;
-    cache->field_0x0c = dir;
-    len = sqrtf(dir.v[2] * dir.v[2] + dir.v[0] * dir.v[0]);
+    cell_count = 0;
+    probe_done = 0;
+    BrVector3Copy(&pPed->field_0x0c->field_0x0c, &dir);
+    len = sqrtf(dir.v[0] * dir.v[0] + dir.v[2] * dir.v[2]);
     nz = dir.v[2] / len;
     nx = dir.v[0] / len;
     is_running = (pPed->action == ePed_action_running);
-    cache->field_0x18 &= ~0xb;
+    pPed->field_0x0c->field_0x18 &= ~0xb;
     mat = GetCharacterMatrixPtr(pPed->character);
-    entry = head->field_0x0;
     pMatVec = (br_vector3*)mat->m[3];
-    cell_count = 0;
-    u.i = 0;
-    if (head->field_0x4 == 0) {
-        return best;
-    }
+    entry = head->field_0x0;
     for (i = 0; i < head->field_0x4; i++, entry++) {
         matched = 0;
         if (entry->normal.v[1] > gPed_cos_max_slope) {
@@ -8086,37 +8189,37 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
             float denom;
 
             denom = BrVector3Dot(&dir, &entry->normal);
-            if (fabsf(denom) < 0.001) {
+            if (fabsf(denom) < gPedProximity_parallel_epsilon) {
                 result = 20.0f;
             } else {
                 result = (entry->d - BrVector3Dot(pMatVec, &entry->normal)) / denom;
             }
-            if (result < gConst_replay_rate_zero || result > 20.0f || result > best) {
+            if (result < gConst_replay_rate_zero || result > gPedProximity_max_distance || result > best) {
                 continue;
             }
         }
-        if (!u.i) {
-            face = head->field_0x30;
-            DRVector3SafeCross(&cross, &y_unit_vector, &dir);
-            plane = face->normal;
-            pd = face->d;
-            BrVector3Normalise(&norm, &cross);
-            neg.v[0] = -norm.v[0];
-            neg.v[1] = -norm.v[1];
-            neg.v[2] = -norm.v[2];
-            u.d = (double)pPed->character->personality->bb.max.v[0] * 1.3;
-            v.v[0] = neg.v[0] * u.d + pMatVec->v[0];
-            v.v[1] = neg.v[1] * u.d + pMatVec->v[1];
-            v.v[2] = neg.v[2] * u.d + pMatVec->v[2];
+        if (!probe_done) {
+            BrVector3Copy(&plane, &head->field_0x30->normal);
+            pd = head->field_0x30->d;
+            DRVector3SafeCross(&norm, &y_unit_vector, &dir);
+            PedNormaliseVector3(&norm, &norm);
+            BrVector3Negate(&neg, &norm);
+            probe_distance = (double)pPed->character->personality->bb.max.v[0] * gPedProximity_probe_scale;
+            v.v[0] = neg.v[0] * probe_distance + pMatVec->v[0];
+            v.v[1] = neg.v[1] * probe_distance + pMatVec->v[1];
+            v.v[2] = neg.v[2] * probe_distance + pMatVec->v[2];
             dot1 = BrVector3Dot(&v, &norm);
-            dirCopy = dir;
-            d0 = BrVector3Dot(pMatVec, &dir);
-            negN.v[0] = -face->normal.v[0];
-            negN.v[1] = -face->normal.v[1];
-            negN.v[2] = -face->normal.v[2];
+            v.v[0] = norm.v[0] * probe_distance + pMatVec->v[0];
+            v.v[1] = norm.v[1] * probe_distance + pMatVec->v[1];
+            v.v[2] = norm.v[2] * probe_distance + pMatVec->v[2];
             dot2 = BrVector3Dot(&v, &neg);
+            BrVector3Copy(&dirCopy, &dir);
+            d0 = BrVector3Dot(pMatVec, &dir);
+            probe_done = 1;
+            negN.v[0] = -head->field_0x30->normal.v[0];
+            negN.v[1] = -head->field_0x30->normal.v[1];
+            negN.v[2] = -head->field_0x30->normal.v[2];
             d1 = BrVector3Dot(pMatVec, &negN);
-            u.i = 1;
         }
             adj = entry->a;
             idx = entry->g;
@@ -8162,28 +8265,28 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 int ci;
 
                 for (ci = 0; ci < cell_count; ci++) {
-                    if (gPed_flag_cells[ci].key0 == key0 && gPed_flag_cells[ci].key1 == key1) {
-                        cell = &gPed_flag_cells[ci];
+                    if (gPed_proximity_side_cache[ci].model == key0 && gPed_proximity_side_cache[ci].face_index == key1) {
+                        cell = &gPed_proximity_side_cache[ci];
                         break;
                     }
                 }
             }
             if (cell == NULL && cell_count < 0x10) {
-                cell = &gPed_flag_cells[cell_count];
+                cell = &gPed_proximity_side_cache[cell_count];
                 cell_count++;
-                memset(&cell->flags[0], 0, sizeof(cell->flags));
-                cell->key0 = key0;
-                cell->key1 = key1;
+                memset(&cell->vertex_side_flags[0], 0, sizeof(cell->vertex_side_flags));
+                cell->model = key0;
+                cell->face_index = key1;
             }
             use_cache = (cell != NULL && idx0 < 0x200);
-            if (use_cache && (cell->flags[idx0] & gPow2_word_array[3])) {
-                r = cell->flags[idx0] & gPow2_word_array[11];
+            if (use_cache && (cell->vertex_side_flags[idx0] & gPow2_word_array[3])) {
+                r = cell->vertex_side_flags[idx0] & gPow2_word_array[11];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&dirCopy.v[1], &entry->v[0], d0);
+                r = NormalSideOfPlane(&entry->v[0], &dirCopy, d0);
                 if (use_cache) {
-                    cell->flags[idx0] |= gPow2_word_array[3];
+                    cell->vertex_side_flags[idx0] |= gPow2_word_array[3];
                     if (r) {
-                        cell->flags[idx0] |= gPow2_word_array[11];
+                        cell->vertex_side_flags[idx0] |= gPow2_word_array[11];
                     }
                 }
             }
@@ -8191,14 +8294,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 goto PHASE_B;
             }
             use_cache = (cell != NULL && idx1 < 0x200);
-            if (use_cache && (cell->flags[idx1] & gPow2_word_array[3])) {
-                r = cell->flags[idx1] & gPow2_word_array[11];
+            if (use_cache && (cell->vertex_side_flags[idx1] & gPow2_word_array[3])) {
+                r = cell->vertex_side_flags[idx1] & gPow2_word_array[11];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&dirCopy.v[1], &entry->v[1], d0);
+                r = NormalSideOfPlane(&entry->v[1], &dirCopy, d0);
                 if (use_cache) {
-                    cell->flags[idx1] |= gPow2_word_array[3];
+                    cell->vertex_side_flags[idx1] |= gPow2_word_array[3];
                     if (r) {
-                        cell->flags[idx1] |= gPow2_word_array[11];
+                        cell->vertex_side_flags[idx1] |= gPow2_word_array[11];
                     }
                 }
             }
@@ -8206,14 +8309,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 goto PHASE_B;
             }
             use_cache = (cell != NULL && idx2 < 0x200);
-            if (use_cache && (cell->flags[idx2] & gPow2_word_array[3])) {
-                r = cell->flags[idx2] & gPow2_word_array[11];
+            if (use_cache && (cell->vertex_side_flags[idx2] & gPow2_word_array[3])) {
+                r = cell->vertex_side_flags[idx2] & gPow2_word_array[11];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&dirCopy.v[1], &entry->v[2], d0);
+                r = NormalSideOfPlane(&entry->v[2], &dirCopy, d0);
                 if (use_cache) {
-                    cell->flags[idx2] |= gPow2_word_array[3];
+                    cell->vertex_side_flags[idx2] |= gPow2_word_array[3];
                     if (r) {
-                        cell->flags[idx2] |= gPow2_word_array[11];
+                        cell->vertex_side_flags[idx2] |= gPow2_word_array[11];
                     }
                 }
             }
@@ -8222,14 +8325,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
             }
         PHASE_B:
             use_cache = (cell != NULL && idx0 < 0x200);
-            if (use_cache && (cell->flags[idx0] & gPow2_word_array[1])) {
-                r = cell->flags[idx0] & gPow2_word_array[9];
+            if (use_cache && (cell->vertex_side_flags[idx0] & gPow2_word_array[1])) {
+                r = cell->vertex_side_flags[idx0] & gPow2_word_array[9];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&norm.v[1], &entry->v[0], dot1);
+                r = NormalSideOfPlane(&entry->v[0], &norm, dot1);
                 if (use_cache) {
-                    cell->flags[idx0] |= gPow2_word_array[1];
+                    cell->vertex_side_flags[idx0] |= gPow2_word_array[1];
                     if (r) {
-                        cell->flags[idx0] |= gPow2_word_array[9];
+                        cell->vertex_side_flags[idx0] |= gPow2_word_array[9];
                     }
                 }
             }
@@ -8237,14 +8340,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 goto PHASE_C;
             }
             use_cache = (cell != NULL && idx1 < 0x200);
-            if (use_cache && (cell->flags[idx1] & gPow2_word_array[1])) {
-                r = cell->flags[idx1] & gPow2_word_array[9];
+            if (use_cache && (cell->vertex_side_flags[idx1] & gPow2_word_array[1])) {
+                r = cell->vertex_side_flags[idx1] & gPow2_word_array[9];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&norm.v[1], &entry->v[1], dot1);
+                r = NormalSideOfPlane(&entry->v[1], &norm, dot1);
                 if (use_cache) {
-                    cell->flags[idx1] |= gPow2_word_array[1];
+                    cell->vertex_side_flags[idx1] |= gPow2_word_array[1];
                     if (r) {
-                        cell->flags[idx1] |= gPow2_word_array[9];
+                        cell->vertex_side_flags[idx1] |= gPow2_word_array[9];
                     }
                 }
             }
@@ -8252,14 +8355,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 goto PHASE_C;
             }
             use_cache = (cell != NULL && idx2 < 0x200);
-            if (use_cache && (cell->flags[idx2] & gPow2_word_array[1])) {
-                r = cell->flags[idx2] & gPow2_word_array[9];
+            if (use_cache && (cell->vertex_side_flags[idx2] & gPow2_word_array[1])) {
+                r = cell->vertex_side_flags[idx2] & gPow2_word_array[9];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&norm.v[1], &entry->v[2], dot1);
+                r = NormalSideOfPlane(&entry->v[2], &norm, dot1);
                 if (use_cache) {
-                    cell->flags[idx2] |= gPow2_word_array[1];
+                    cell->vertex_side_flags[idx2] |= gPow2_word_array[1];
                     if (r) {
-                        cell->flags[idx2] |= gPow2_word_array[9];
+                        cell->vertex_side_flags[idx2] |= gPow2_word_array[9];
                     }
                 }
             }
@@ -8268,14 +8371,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
             }
         PHASE_C:
             use_cache = (cell != NULL && idx0 < 0x200);
-            if (use_cache && (cell->flags[idx0] & gPow2_word_array[2])) {
-                r = cell->flags[idx0] & gPow2_word_array[10];
+            if (use_cache && (cell->vertex_side_flags[idx0] & gPow2_word_array[2])) {
+                r = cell->vertex_side_flags[idx0] & gPow2_word_array[10];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&neg.v[1], &entry->v[0], dot2);
+                r = NormalSideOfPlane(&entry->v[0], &neg, dot2);
                 if (use_cache) {
-                    cell->flags[idx0] |= gPow2_word_array[2];
+                    cell->vertex_side_flags[idx0] |= gPow2_word_array[2];
                     if (r) {
-                        cell->flags[idx0] |= gPow2_word_array[10];
+                        cell->vertex_side_flags[idx0] |= gPow2_word_array[10];
                     }
                 }
             }
@@ -8283,14 +8386,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 goto PHASE_FINAL;
             }
             use_cache = (cell != NULL && idx1 < 0x200);
-            if (use_cache && (cell->flags[idx1] & gPow2_word_array[2])) {
-                r = cell->flags[idx1] & gPow2_word_array[10];
+            if (use_cache && (cell->vertex_side_flags[idx1] & gPow2_word_array[2])) {
+                r = cell->vertex_side_flags[idx1] & gPow2_word_array[10];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&neg.v[1], &entry->v[1], dot2);
+                r = NormalSideOfPlane(&entry->v[1], &neg, dot2);
                 if (use_cache) {
-                    cell->flags[idx1] |= gPow2_word_array[2];
+                    cell->vertex_side_flags[idx1] |= gPow2_word_array[2];
                     if (r) {
-                        cell->flags[idx1] |= gPow2_word_array[10];
+                        cell->vertex_side_flags[idx1] |= gPow2_word_array[10];
                     }
                 }
             }
@@ -8298,14 +8401,14 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 goto PHASE_FINAL;
             }
             use_cache = (cell != NULL && idx2 < 0x200);
-            if (use_cache && (cell->flags[idx2] & gPow2_word_array[2])) {
-                r = cell->flags[idx2] & gPow2_word_array[10];
+            if (use_cache && (cell->vertex_side_flags[idx2] & gPow2_word_array[2])) {
+                r = cell->vertex_side_flags[idx2] & gPow2_word_array[10];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&neg.v[1], &entry->v[2], dot2);
+                r = NormalSideOfPlane(&entry->v[2], &neg, dot2);
                 if (use_cache) {
-                    cell->flags[idx2] |= gPow2_word_array[2];
+                    cell->vertex_side_flags[idx2] |= gPow2_word_array[2];
                     if (r) {
-                        cell->flags[idx2] |= gPow2_word_array[10];
+                        cell->vertex_side_flags[idx2] |= gPow2_word_array[10];
                     }
                 }
             }
@@ -8313,12 +8416,9 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
             if (r == 0) {
                 continue;
             }
-            if (matched == 0) {
-                goto PHASE_D;
-            }
+            if (matched != 0) {
             {
                 v11model* tri_level;
-                v11group* tri_group;
                 br_vector3* vv0;
                 br_vector3* vv1;
                 br_vector3* vv2;
@@ -8336,167 +8436,200 @@ float C2_HOOK_FASTCALL RescanPedProximity(tPedestrian* pPed, br_vector3* pArg2) 
                 float t3;
 
                 tri_level = ((br_model*)key0)->prepared;
-                tri_group = &tri_level->groups[key1];
-                vv1 = &tri_group->vertices[idx1].p;
-                vv0 = &tri_group->vertices[idx0].p;
-                vv2 = &tri_group->vertices[idx2].p;
+                vv1 = &tri_level->groups[key1].vertices[idx1].p;
+                vv0 = &tri_level->groups[key1].vertices[idx0].p;
+                vv2 = &tri_level->groups[key1].vertices[idx2].p;
                 e1x = vv1->v[0] - vv0->v[0];
                 e1z = vv1->v[2] - vv0->v[2];
-                cross1 = e1z * nz - e1x * nx;
-                if (fabsf(cross1) <= 0.0001) {
-                    t1 = 3.402823466e+38f;
+                cross1 = e1z * nx - e1x * nz;
+                e2x = vv2->v[0] - vv1->v[0];
+                e2z = vv2->v[2] - vv1->v[2];
+                e3x = vv0->v[0] - vv2->v[0];
+                e3z = vv0->v[2] - vv2->v[2];
+                if (fabsf(cross1) <= gPedProximity_edge_epsilon) {
+                    t1 = gPedProximity_max_float;
                 } else {
-                    float rx;
-                    float rz;
-
-                    rx = vv0->v[0] - pMatVec->v[0];
-                    rz = vv0->v[2] - pMatVec->v[2];
-                    t1 = (rx * e1z - rz * e1x) / cross1;
-                    if (t1 < 0.0f) {
-                        t1 = 3.402823466e+38f;
+                    t1 = (pMatVec->v[2] * e1x - pMatVec->v[0] * e1z
+                            + vv0->v[0] * vv1->v[2] - vv1->v[0] * vv0->v[2]) / cross1;
+                    if (t1 < gConst_replay_rate_zero) {
+                        t1 = gPedProximity_max_float;
                     }
                 }
-                e2x = vv2->v[0] - vv0->v[0];
-                e2z = vv2->v[2] - vv0->v[2];
-                cross2 = e2z * nz - e2x * nx;
-                if (fabsf(cross2) <= 0.0001) {
+                cross2 = e2z * nx - e2x * nz;
+                if (fabsf(cross2) <= gPedProximity_edge_epsilon) {
                     t2 = 3.402823466e+38f;
                 } else {
-                    float rx;
-                    float rz;
-
-                    rx = vv0->v[0] - pMatVec->v[0];
-                    rz = vv0->v[2] - pMatVec->v[2];
-                    t2 = (rx * e2z - rz * e2x) / cross2;
-                    if (t2 < 0.0f) {
+                    t2 = (pMatVec->v[2] * e2x - pMatVec->v[0] * e2z
+                            + vv0->v[0] * vv1->v[2] - vv1->v[0] * vv0->v[2]) / cross2;
+                    if (t2 < gConst_replay_rate_zero) {
                         t2 = 3.402823466e+38f;
                     }
                 }
-                e3x = vv2->v[0] - vv1->v[0];
-                e3z = vv2->v[2] - vv1->v[2];
-                cross3 = e3z * nz - e3x * nx;
-                if (fabsf(cross3) <= 0.0001) {
+                cross3 = e3z * nx - e3x * nz;
+                if (fabsf(cross3) <= gPedProximity_edge_epsilon) {
                     t3 = 3.402823466e+38f;
                 } else {
-                    float rx;
-                    float rz;
-
-                    rx = vv1->v[0] - pMatVec->v[0];
-                    rz = vv1->v[2] - pMatVec->v[2];
-                    t3 = (rx * e3z - rz * e3x) / cross3;
-                    if (t3 < 0.0f) {
+                    t3 = (pMatVec->v[2] * e3x - pMatVec->v[0] * e3z
+                            + vv0->v[0] * vv1->v[2] - vv1->v[0] * vv0->v[2]) / cross3;
+                    if (t3 < gConst_replay_rate_zero) {
                         t3 = 3.402823466e+38f;
                     }
                 }
                 {
-                    float edge_x;
-                    float edge_z;
-                    int found;
-
-                    found = 0;
                     if (t1 < t2 && t1 < t3 && t1 < best) {
                         best = t1;
-                        edge_x = e1x;
-                        edge_z = e1z;
-                        found = 1;
-                    } else if (t2 < t3 && t2 < best) {
+                        pPed->field_0x0c->field_0xa4.v[0] = e1x;
+                        pPed->field_0x0c->field_0xa4.v[1] = 0.0f;
+                        pPed->field_0x0c->field_0xa4.v[2] = -e1z;
+                    } else if (t2 < t1 && t2 < t3 && t2 < best) {
                         best = t2;
-                        edge_x = e2x;
-                        edge_z = e2z;
-                        found = 1;
+                        pPed->field_0x0c->field_0xa4.v[0] = e2x;
+                        pPed->field_0x0c->field_0xa4.v[1] = 0.0f;
+                        pPed->field_0x0c->field_0xa4.v[2] = -e2z;
                     } else if (t3 < best) {
                         best = t3;
-                        edge_x = e3x;
-                        edge_z = e3z;
-                        found = 1;
-                    }
-                    if (!found) {
+                        pPed->field_0x0c->field_0xa4.v[0] = e3x;
+                        pPed->field_0x0c->field_0xa4.v[1] = 0.0f;
+                        pPed->field_0x0c->field_0xa4.v[2] = -e3z;
+                    } else {
                         continue;
                     }
-                    cache->field_0xa4.v[0] = edge_x;
-                    cache->field_0xa4.v[1] = 0.0f;
-                    cache->field_0xa4.v[2] = -edge_z;
-                    cache->field_0x30.v[0] = 0.0f;
-                    cache->field_0x30.v[1] = 0.0f;
-                    cache->field_0x30.v[2] = 0.0f;
-                    BrVector3Normalise(&cache->field_0xa4, &cache->field_0xa4);
-                    cache->field_0x18 |= 8;
+                    if (best > gPedProximity_max_distance) {
+                        continue;
+                    }
+                    pPed->field_0x0c->field_0xbc = best * best;
+                    pPed->field_0x0c->field_0x30.v[0] = 0.0f;
+                    pPed->field_0x0c->field_0x30.v[1] = 0.0f;
+                    pPed->field_0x0c->field_0x30.v[2] = 0.0f;
+                    pPed->field_0x0c->field_0x3c.v[0] = pMatVec->v[0] + best * nx;
+                    pPed->field_0x0c->field_0x3c.v[1] = pMatVec->v[1];
+                    pPed->field_0x0c->field_0x3c.v[2] = pMatVec->v[2] + best * nz;
+                    PedNormaliseVector3(&pPed->field_0x0c->field_0xa4, &pPed->field_0x0c->field_0xa4);
+                    pPed->field_0x0c->field_0x18 |= 8;
                 }
                 continue;
             }
-        PHASE_D:
+            }
             {
                 float dot;
 
                 dot = entry->normal.v[1] * dir.v[1] + entry->normal.v[0] * dir.v[0] + entry->normal.v[2] * dir.v[2];
-                if (dot > 0.0f) {
-                    if (((unsigned char*)&entry->material->flags)[1] & 0x10) {
-                        entry->normal.v[0] *= -1.0f;
-                        entry->normal.v[1] *= -1.0f;
-                        entry->normal.v[2] *= -1.0f;
-                        entry->d = -entry->d;
+                matched = (dot > gConst_replay_rate_zero);
+                if (matched && ((((unsigned char*)&entry->material->flags)[1] & 0x10) != 0)) {
+                    entry->normal.v[0] *= gFLOAT_0058a9c8;
+                    entry->normal.v[1] *= gFLOAT_0058a9c8;
+                    entry->normal.v[2] *= gFLOAT_0058a9c8;
+                    entry->d = -entry->d;
+                    matched = 0;
+                }
+                if (matched) {
+                    use_cache = (cell != NULL && idx0 < 0x200);
+                    if (use_cache && (cell->vertex_side_flags[idx0] & gPow2_word_array[4])) {
+                        r = cell->vertex_side_flags[idx0] & gPow2_word_array[12];
+                    } else {
+                        r = NormalSideOfPlane(&entry->v[0], &negN, d1);
+                        if (use_cache) {
+                            cell->vertex_side_flags[idx0] |= gPow2_word_array[4];
+
+                            if (r) {
+                                cell->vertex_side_flags[idx0] |= gPow2_word_array[12];
+                            }
+                        }
                     }
+                    if (!r) {
+                        use_cache = (cell != NULL && idx1 < 0x200);
+                        if (use_cache && (cell->vertex_side_flags[idx1] & gPow2_word_array[4])) {
+                            r = cell->vertex_side_flags[idx1] & gPow2_word_array[12];
+                        } else {
+                            r = NormalSideOfPlane(&entry->v[1], &negN, d1);
+                            if (use_cache) {
+                                cell->vertex_side_flags[idx1] |= gPow2_word_array[4];
+                                if (r) {
+                                    cell->vertex_side_flags[idx1] |= gPow2_word_array[12];
+                                }
+                            }
+                        }
+                        if (!r) {
+                            use_cache = (cell != NULL && idx2 < 0x200);
+                            if (use_cache && (cell->vertex_side_flags[idx2] & gPow2_word_array[4])) {
+                                r = cell->vertex_side_flags[idx2] & gPow2_word_array[12];
+                            } else {
+                                r = NormalSideOfPlane(&entry->v[2], &negN, d1);
+                                if (use_cache) {
+                                    cell->vertex_side_flags[idx2] |= gPow2_word_array[4];
+                                    if (r) {
+                                        cell->vertex_side_flags[idx2] |= gPow2_word_array[12];
+                                    }
+                                }
+                            }
+                            if (!r) {
+                                goto final_checks;
+                            }
+                        }
+                    }
+                    pPed->field_0x0c->field_0x18 |= 1;
+                    goto final_checks;
                 }
             }
             use_cache = (cell != NULL && idx0 < 0x200);
-            if (use_cache && (cell->flags[idx0] & gPow2_word_array[4])) {
-                r = cell->flags[idx0] & gPow2_word_array[12];
+            if (use_cache && (cell->vertex_side_flags[idx0] & gPow2_word_array[0])) {
+                r = cell->vertex_side_flags[idx0] & gPow2_word_array[8];
             } else {
-                r = NormalSideOfPlane((br_vector3*)&negN.v[1], &entry->v[0], d1);
+                r = NormalSideOfPlane(&entry->v[0], &plane, pd);
                 if (use_cache) {
-                    cell->flags[idx0] |= gPow2_word_array[4];
+                    cell->vertex_side_flags[idx0] |= gPow2_word_array[0];
 
                     if (r) {
-                        cell->flags[idx0] |= gPow2_word_array[12];
-                    }
-                }
-            }
-            if (r) {
-                goto PHASE_E;
-            }
-            use_cache = (cell != NULL && idx1 < 0x200);
-            if (use_cache && (cell->flags[idx1] & gPow2_word_array[4])) {
-                r = cell->flags[idx1] & gPow2_word_array[12];
-            } else {
-                r = NormalSideOfPlane((br_vector3*)&negN.v[1], &entry->v[1], d1);
-                if (use_cache) {
-                    cell->flags[idx1] |= gPow2_word_array[4];
-                    if (r) {
-                        cell->flags[idx1] |= gPow2_word_array[12];
-                    }
-                }
-            }
-            if (r) {
-                goto PHASE_E;
-            }
-            use_cache = (cell != NULL && idx2 < 0x200);
-            if (use_cache && (cell->flags[idx2] & gPow2_word_array[4])) {
-                r = cell->flags[idx2] & gPow2_word_array[12];
-            } else {
-                r = NormalSideOfPlane((br_vector3*)&negN.v[1], &entry->v[2], d1);
-                if (use_cache) {
-                    cell->flags[idx2] |= gPow2_word_array[4];
-                    if (r) {
-                        cell->flags[idx2] |= gPow2_word_array[12];
+                        cell->vertex_side_flags[idx0] |= gPow2_word_array[8];
                     }
                 }
             }
             if (!r) {
-                continue;
+                use_cache = (cell != NULL && idx1 < 0x200);
+                if (use_cache && (cell->vertex_side_flags[idx1] & gPow2_word_array[0])) {
+                    r = cell->vertex_side_flags[idx1] & gPow2_word_array[8];
+                } else {
+                    r = NormalSideOfPlane(&entry->v[1], &plane, pd);
+                    if (use_cache) {
+                        cell->vertex_side_flags[idx1] |= gPow2_word_array[0];
+                        if (r) {
+                            cell->vertex_side_flags[idx1] |= gPow2_word_array[8];
+                        }
+                    }
+                }
+                if (!r) {
+                    use_cache = (cell != NULL && idx2 < 0x200);
+                    if (use_cache && (cell->vertex_side_flags[idx2] & gPow2_word_array[0])) {
+                        r = cell->vertex_side_flags[idx2] & gPow2_word_array[8];
+                    } else {
+                        r = NormalSideOfPlane(&entry->v[2], &plane, pd);
+                        if (use_cache) {
+                            cell->vertex_side_flags[idx2] |= gPow2_word_array[0];
+                            if (r) {
+                                cell->vertex_side_flags[idx2] |= gPow2_word_array[8];
+                            }
+                        }
+                    }
+                    if (!r) {
+                        goto final_checks;
+                    }
+                }
             }
+            pPed->field_0x0c->field_0x18 |= 2;
+        final_checks:
         PHASE_E:
-            if (cache->field_0x18 == 0) {
+            if (pPed->field_0x0c->field_0x18 == 0) {
                 continue;
             }
+            pPed->field_0x0c->field_0xbc = result * result;
+            pPed->field_0x0c->field_0x30.v[0] = 0.0f;
+            pPed->field_0x0c->field_0x30.v[1] = 0.0f;
+            pPed->field_0x0c->field_0x30.v[2] = 0.0f;
+            pPed->field_0x0c->field_0x3c.v[0] = pMatVec->v[0] + result * dir.v[0];
+            pPed->field_0x0c->field_0x3c.v[1] = pMatVec->v[1] + result * dir.v[1];
+            pPed->field_0x0c->field_0x3c.v[2] = pMatVec->v[2] + result * dir.v[2];
+            BrVector3Copy(&pPed->field_0x0c->field_0xa4, &entry->normal);
             best = result;
-            cache->field_0xbc = result * result;
-            cache->field_0x30.v[0] = 0.0f;
-            cache->field_0x30.v[1] = 0.0f;
-            cache->field_0x30.v[2] = 0.0f;
-            cache->field_0x3c.v[0] = pMatVec->v[0] + result * dir.v[0];
-            cache->field_0x3c.v[1] = pMatVec->v[1] + result * dir.v[1];
-            cache->field_0x3c.v[2] = pMatVec->v[2] + result * dir.v[2];
-            cache->field_0xa4 = entry->normal;
             continue;
     }
     return best;
@@ -8686,11 +8819,11 @@ found_target:
             }
         }
         pPed->field_0x28 = pTime;
-        *(tU32*)((char*)pPed + 0x2c) = pTime;
+        pPed->field_0x2c = pTime;
         return;
     }
 
-    if (pTime - *(tU32*)((char*)pPed + 0x2c) > 9999 && ped_cache->field_0x98 < 1) {
+    if (pTime - pPed->field_0x2c > 9999 && ped_cache->field_0x98 < 1) {
         if (pPed->hit_points > 0 && pPed->field_0x0c != NULL) {
             int bone_index;
             int model_set;
@@ -9552,7 +9685,7 @@ void C2_HOOK_FASTCALL DisposePedForm(tPed_form* pForm) {
                     tPhysics_object* slot = pForm->boned_physicing[j].collision_infos[idx];
 
                     if (slot->shape != NULL) {
-                        FreeThingForm(slot->shape);
+                        FreeShape(slot->shape);
                     }
                     if (slot != NULL) {
                         BrMemFree(slot);
@@ -9567,7 +9700,7 @@ void C2_HOOK_FASTCALL DisposePedForm(tPed_form* pForm) {
         }
     }
     for (i = 0; i < pForm->max_simple_physicing_at_once; i++) {
-        FreeThingForm(pForm->simple_physicing[i].collision_info->shape);
+        FreeShape(pForm->simple_physicing[i].collision_info->shape);
         if (pForm->simple_physicing[i].collision_info != NULL) {
             BrMemFree(pForm->simple_physicing[i].collision_info);
         }
@@ -10225,7 +10358,8 @@ void C2_HOOK_FASTCALL FUN_004d2320(tPhysics_object* pObject1, tPhysics_object* p
     tPedestrian* ped;
     tPed_cache_006944c0* ped_cache;
     tPhysics_object* player_collision;
-    void* collision_owner;
+    tFace_ref* face;
+    br_material* material;
     char* collision_name;
     float* collision_vector;
     float* smear_normal;
@@ -10289,9 +10423,11 @@ void C2_HOOK_FASTCALL FUN_004d2320(tPhysics_object* pObject1, tPhysics_object* p
 
     if (gPed_impact_minimum <= pImpact) {
         if (pObject2 == NULL) {
-            if (pCollision_data != NULL
-                    && *(float*)((char*)pCollision_data + 0x38) < gPed_smear_direction_minimum) {
-                ped->flags |= 2;
+            if (pCollision_data != NULL) {
+                face = (tFace_ref*)pCollision_data;
+                if (face->normal.v[1] < gPed_smear_direction_minimum) {
+                    ped->flags |= 2;
+                }
             }
         } else {
             ped->flags |= 4;
@@ -10312,28 +10448,23 @@ void C2_HOOK_FASTCALL FUN_004d2320(tPhysics_object* pObject1, tPhysics_object* p
     }
 
     if ((pObject1->last_special_volume == NULL
-                || gFLOAT_0058a9d8 <= *(float*)((char*)pObject1->last_special_volume + 0x88))
+                || gFLOAT_0058a9d8 <= pObject1->last_special_volume->gravity_multiplier)
             && gGoreLevel > 0) {
         mass_scale = gPed_fall_speed_mass_scale
             / ped->character->personality->form->simple_physicing[(tS8)ped->character->field_0x5].collision_info->M;
         starting_size = (int)gGiblet_scrape_start;
         DoGiblets(ped, pObject1, pObject2, mass_scale * mass_scale * pImpact, pPosition, starting_size);
 
-#ifdef __SWITCH__
-        /* the block below reads fields of a 32-bit structure through raw byte offsets (work in progress upstream):
-         * on a 64-bit target that dereferences garbage and crashes on the first pedestrian collision */
-        if (0) {
-#else
         if (pObject2 == NULL && pCollision_data != NULL && ped->hit_points < 1) {
-#endif
-            collision_owner = *(void**)pCollision_data;
-            if (collision_owner != NULL) {
-                void* collision_type_owner = *(void**)((char*)collision_owner + 0x40);
+            face = (tFace_ref*)pCollision_data;
+            material = face->material;
+            if (material != NULL) {
+                br_pixelmap* colour_map = material->colour_map;
 
-                if (collision_type_owner != NULL && *((tU8*)collision_type_owner + 0x2c) == 0x12) {
+                if (colour_map != NULL && colour_map->type == 0x12) {
                     return;
                 }
-                collision_name = *(char**)((char*)collision_owner + 4);
+                collision_name = material->identifier;
                 if (collision_name != NULL && strlen(collision_name) == 0xb && collision_name[5] == '|') {
                     return;
                 }
@@ -10345,8 +10476,8 @@ void C2_HOOK_FASTCALL FUN_004d2320(tPhysics_object* pObject1, tPhysics_object* p
                 return;
             }
 
-            collision_vector = (float*)((char*)pCollision_data + 0x34);
-            smear_normal = (float*)((char*)ped_cache + 0x114);
+            collision_vector = &face->normal.v[0];
+            smear_normal = &ped_cache->field_0x114.v[0];
             if ((ped_cache->field_0xc4 & 2) == 0) {
                 ped_cache->field_0xc4 |= 2;
                 ped_cache->field_0xca = 1;

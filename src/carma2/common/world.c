@@ -339,15 +339,6 @@ const char* gFunk_nature_names[4] = {
     "otherlaps",
 };
 
-// GLOBAL: CARMA2_HW 0x00655b50
-const char* gFunk_type_names[5] = {
-    "spin",
-    "rock",
-    "throb",
-    "slither",
-    "roll",
-};
-
 // GLOBAL: CARMA2_HW 0x00655b80
 const char* gFunk_move_names[7] = {
     "linear",
@@ -801,58 +792,74 @@ void C2_HOOK_FASTCALL TwatPIX16(const char* pPath) {
 
 // FUNCTION: CARMA2_HW 0x00486860
 int C2_HOOK_FASTCALL LoadTiffTextureCB(const char* filePath, tLoadDirectoryStructureCBData* data) {
-    size_t filePathLength;
-    tPath_name textureName;
+    int filePathLength;
     tLoadDirectoryStructureCBResult* itemResult;
     br_pixelmap* texture;
+    int* errorCode;
+    br_pixelmap* palette;
+    int loadFlags;
+    const char* directory;
+    tPath_name textureName;
 
     filePathLength = strlen(filePath);
-    if (DRstrcmpi(filePath + filePathLength - 4, ".TIF") != 0) {
-        return 0;
+    filePathLength -= 4;
+    if (filePathLength <= 0) {
+        goto return_0;
     }
-    sprintf(textureName, "%.*s", filePathLength - 4, filePath);
+    if (DRstrcmpi(filePath + filePathLength, ".TIF") != 0) {
+        goto return_0;
+    }
+    sprintf(textureName, "%.*s", filePathLength, filePath);
     if (!data->isTiffx && data->results != NULL) {
         for (itemResult = data->results; itemResult != NULL; itemResult = itemResult->next) {
             if (DRstrcmpi(textureName, itemResult->name) == 0) {
-                return 0;
+                break;
             }
+        }
+        if (itemResult != NULL) {
+            goto check_tiffx;
         }
     }
-    if (!(data->loadFlags & kLoadTextureFlags_16bbp)) {
-        texture = LoadTiffTexture_Ex2(data->directory, textureName, data->pPalette, data->loadFlags, data->errorCode, 1);
-        if (texture == NULL) {
-            texture = LoadTiffTexture_Ex2(data->directory, textureName, data->pPalette, data->loadFlags, data->errorCode, 0);
-        }
-        if (texture != NULL) {
-            texture->identifier = BrResStrDup(texture, textureName);
-            if (texture->identifier == NULL) {
-                BrPixelmapFree(texture);
-                *data->errorCode = 2;
-                texture = NULL;
-            }
-        }
-        if (texture != NULL) {
+    loadFlags = data->loadFlags;
+    palette = data->pPalette;
+    directory = data->directory;
+    errorCode = data->errorCode;
+    if ((loadFlags & kLoadTextureFlags_16bbp) == kLoadTextureFlags_16bbp || (texture = LoadTiffTexture_Ex2(directory, textureName, palette, loadFlags, errorCode, 1)) == NULL) {
+        texture = LoadTiffTexture_Ex2(directory, textureName, palette, loadFlags, errorCode, 0);
+    }
+    if (texture != NULL) {
+        texture->identifier = BrResStrDup(texture, textureName);
+        if (texture->identifier == NULL) {
             BrPixelmapFree(texture);
+            *errorCode = 2;
+            texture = NULL;
         }
+    }
+    if (texture != NULL) {
+        BrPixelmapFree(texture);
     }
     if (*data->errorCode != 0) {
         return *data->errorCode;
     }
-    if (!data->isTiffx) {
-        return 0;
+check_tiffx:
+    if (data->isTiffx) {
+        itemResult = BrMemAllocate(sizeof(*itemResult), BR_MEMORY_APPLICATION);
+        if (itemResult == NULL) {
+            goto error;
+        }
+        itemResult->name = BrMemStrDup(textureName);
+        if (itemResult->name != NULL) {
+            itemResult->next = data->results;
+            data->results = itemResult;
+            return 0;
+        }
+    } else {
+        goto return_0;
     }
-    itemResult = BrMemAllocate(sizeof(*itemResult), BR_MEMORY_APPLICATION);
-    if (itemResult == NULL) {
-        *data->errorCode = 2;
-        return 2;
-    }
-    itemResult->name = BrMemStrDup(textureName);
-    if (itemResult->name == NULL) {
-        *data->errorCode = 2;
-        return 2;
-    }
-    itemResult->next = data->results;
-    data->results = itemResult;
+error:
+    *data->errorCode = 2;
+    return 2;
+return_0:
     return 0;
 }
 
@@ -956,16 +963,6 @@ int C2_HOOK_FASTCALL CreatePathLink(const char* targetPath, const char* linkPath
     fclose(f);
     return 1;
 
-}
-
-// FUNCTION: CARMA2_HW 0x0047d850
-int C2_HOOK_FASTCALL DRstrcmpi(const char* str1, const char* str2) {
-    return strcasecmp(str1, str2);
-}
-
-// FUNCTION: CARMA2_HW 0x0047d860
-int C2_HOOK_FASTCALL DRmemicmp(const char* str1, const char* str2, size_t count) {
-    return c2_memicmp(str1, str2, count);
 }
 
 int C2_HOOK_FASTCALL FindLastOccurrenceOfString_CaseInsensitive(int* offset, const char* haystack, size_t haystackLen, const char* needle) {
@@ -2280,21 +2277,19 @@ void C2_HOOK_FASTCALL ReadSmashableEnvironment(FILE* pF, const char* pPath) {
 }
 
 // FUNCTION: CARMA2_HW 0x004f5470
-int C2_HOOK_FASTCALL SmashFaceMustBeUpdateable(br_material *pMaterial) {
+int C2_HOOK_FASTCALL SmashFaceMustBeUpdateable(br_material* pMaterial) {
     int i;
 
     for (i = 0; i < gCount_track_smashable_environment_specs; i++) {
-        tSmashable_item_spec *spec = &gTrack_smashable_environment_specs[i];
+        tSmashable_item_spec* smash = &gTrack_smashable_environment_specs[i];
 
-        if ((spec->trigger_type == kSmashableTrigger_Material && spec->trigger_object.material == pMaterial)
-                && ((spec->mode == kSmashableMode_TextureChange && spec->mode_data.texture_change.count_levels > 0)
-                || spec->mode == kSmashableMode_Remove
-                || spec->mode == kSmashableMode_ReplaceModel)) {
-            C2_HOOK_ASSERT(SmashFaceMustBeUpdateable_original(pMaterial) == 1);
+        if (smash->trigger_type == kSmashableTrigger_Material && smash->trigger_object.material == pMaterial
+                && ((smash->mode_data.texture_change.count_levels > 0 && smash->mode == kSmashableMode_TextureChange)
+                || smash->mode == kSmashableMode_Remove
+                || smash->mode == kSmashableMode_ReplaceModel)) {
             return 1;
         }
     }
-    C2_HOOK_ASSERT(SmashFaceMustBeUpdateable_original(pMaterial) == 0);
     return 0;
 }
 
@@ -2327,9 +2322,12 @@ void C2_HOOK_FASTCALL FreeEnvSmash(tSmashable_item_spec* pSmash) {
 // FUNCTION: CARMA2_HW 0x004f0960
 void C2_HOOK_FASTCALL DisposeSmashableEnvironment(void) {
     int i;
+    tSmashable_item_spec* smash;
 
-    for (i = 0; i < gCount_track_smashable_environment_specs; i++) {
-        FreeEnvSmash(&gTrack_smashable_environment_specs[i]);
+    C2_HOOK_BUG_ON(sizeof(tSmashable_item_spec) != 0x2e0);
+
+    for (i = 0, smash = gTrack_smashable_environment_specs; i < gCount_track_smashable_environment_specs; i++, smash++) {
+        FreeEnvSmash(smash);
     }
     if (gCount_track_smashable_environment_specs != 0) {
         BrMemFree(gTrack_smashable_environment_specs);
@@ -2373,29 +2371,35 @@ void C2_HOOK_FASTCALL DisposeSmashEnvNonCars(void) {
     BrMemFree(gSmashable_noncars);
 }
 
+// FUNCTION: CARMA2_HW 0x004ffd20
+void C2_HOOK_FASTCALL FindInverseAndWorlBox(tSpecial_volume* pSpec) {
+    br_bounds bnds;
+
+    BrVector3Set(&bnds.min, -1.0f, -1.0f, -1.0f);
+    BrVector3Set(&bnds.max, 1.0f, 1.0f, 1.0f);
+    GetNewBoundingBox(&pSpec->boundary.box.bounds, &bnds, &pSpec->boundary.box.mat);
+    BrMatrix34Inverse(&pSpec->boundary.box.inv_mat, &pSpec->boundary.box.mat);
+}
+
 // FUNCTION: CARMA2_HW 0x004ffd80
 void C2_HOOK_FASTCALL ReadSpecialVolumes(FILE* pF) {
+    int i;
+    int j;
+    tSpecial_volume* spec;
+    tSpecial_volume_boundary_type boundary_type;
 
-    /* DEFAULT ENGINE NOISE */
+    C2_HOOK_BUG_ON(sizeof(tSpecial_volume) != 0xdc);
+    C2_HOOK_BUG_ON(CARPOCALYPSE2_ASIZE(gSpecial_effects_boundary_choices) != 4);
+
     gDefault_engine_noise_index = GetAnInt(pF);
-
     gDefault_water_spec_vol_real = &gDefault_default_water_spec_vol;
-
-    /* # special effects volumes */
     gProgram_state.special_volume_count = GetAnInt(pF);
     if (gProgram_state.special_volume_count != 0) {
-        int i;
-
-        C2_HOOK_BUG_ON(sizeof(tSpecial_volume) != 0xdc);
         gProgram_state.special_volumes = BrMemAllocate(gProgram_state.special_volume_count * sizeof(tSpecial_volume), kMem_special_volume);
-        for (i = 0; i < gProgram_state.special_volume_count; i++) {
-            br_bounds unit_bounds;
-            tSpecial_volume* spec = &gProgram_state.special_volumes[i];
-
+        for (i = 0, spec = gProgram_state.special_volumes; i < gProgram_state.special_volume_count; i++, spec++) {
             PossibleService();
-
-            C2_HOOK_BUG_ON(CARPOCALYPSE2_ASIZE(gSpecial_effects_boundary_choices) != 4);
-            spec->boundary_type = GetALineAndInterpretCommand(pF, gSpecial_effects_boundary_choices, CARPOCALYPSE2_ASIZE(gSpecial_effects_boundary_choices));
+            boundary_type = GetALineAndInterpretCommand(pF, gSpecial_effects_boundary_choices, CARPOCALYPSE2_ASIZE(gSpecial_effects_boundary_choices));
+            spec->boundary_type = boundary_type;
             if (spec->boundary_type == eFx_boundary_new) {
                 spec->boundary_type = eFx_boundary_box;
             }
@@ -2405,24 +2409,17 @@ void C2_HOOK_FASTCALL ReadSpecialVolumes(FILE* pF) {
                 GetThreeScalars(pF, &spec->boundary.box.mat.m[1][0], &spec->boundary.box.mat.m[1][1], &spec->boundary.box.mat.m[1][2]);
                 GetThreeScalars(pF, &spec->boundary.box.mat.m[2][0], &spec->boundary.box.mat.m[2][1], &spec->boundary.box.mat.m[2][2]);
                 GetThreeScalars(pF, &spec->boundary.box.mat.m[3][0], &spec->boundary.box.mat.m[3][1], &spec->boundary.box.mat.m[3][2]);
-                unit_bounds.min.v[0] = -1.0f;
-                unit_bounds.min.v[1] = -1.0f;
-                unit_bounds.min.v[2] = -1.0f;
-                unit_bounds.max.v[0] =  1.0f;
-                unit_bounds.max.v[1] =  1.0f;
-                unit_bounds.max.v[2] =  1.0f;
-                GetNewBoundingBox(&spec->boundary.box.bounds, &unit_bounds, &spec->boundary.box.mat);
-                BrMatrix34Inverse(&spec->boundary.box.inv_mat, &spec->boundary.box.mat);
+                FindInverseAndWorlBox(spec);
                 spec->boundary.box.axis_length.v[0] = BrVector3Length((br_vector3*)spec->boundary.box.inv_mat.m[0]);
                 spec->boundary.box.axis_length.v[1] = BrVector3Length((br_vector3*)spec->boundary.box.inv_mat.m[1]);
                 spec->boundary.box.axis_length.v[2] = BrVector3Length((br_vector3*)spec->boundary.box.inv_mat.m[2]);
-                ParseSpecialVolume(pF, spec, NULL, spec->boundary_type == eFx_boundary_box);
+                ParseSpecialVolume(pF, spec, NULL, boundary_type == eFx_boundary_box);
                 if (spec->soundfx_type != kSoundFx_None) {
-                    int j;
-
-                    for (j = 0; j < 3; j++) {
-                        spec->boundary.box.bounds.min.v[j] -= 10.f;
-                        spec->boundary.box.bounds.max.v[j] += 10.f;
+                    for (j = 0; j < CARPOCALYPSE2_ASIZE(spec->boundary.box.bounds.min.v); j++) {
+                        spec->boundary.box.bounds.min.v[j] -= 10.0f;
+                    }
+                    for (j = 0; j < CARPOCALYPSE2_ASIZE(spec->boundary.box.bounds.max.v); j++) {
+                        spec->boundary.box.bounds.max.v[j] += 10.0f;
                     }
                 }
                 break;
@@ -2435,7 +2432,7 @@ void C2_HOOK_FASTCALL ReadSpecialVolumes(FILE* pF) {
                 gDefault_water_spec_vol_real = spec;
                 break;
             default:
-                FatalError(kFatalError_ProblemWithSpecialVolumeNumber_I, i);
+                FatalError(kFatalError_ProblemWithSpecialVolumeNumber_I);
                 break;
             }
         }
@@ -3351,22 +3348,24 @@ void C2_HOOK_FASTCALL GrooveThisDelic(tGroovidelic_spec* pGroove, tU32 pTime, in
     the_actor = pGroove->actor;
     pGroove->done_this_frame = 1;
     CalcActorGlobalPos(&actor_pos, the_actor);
-    if (PointOutOfSight(&actor_pos, 0, pGroove->mode == eGroove_mode_distance ? gYon_squared : 36.f)) {
+    if (((int (C2_HOOK_FASTCALL*)(const br_vector3*, br_scalar))PointOutOfSight)(&actor_pos, pGroove->mode == eGroove_mode_distance ? gYon_squared : 36.f)) {
         return;
     }
 
     the_mat = &the_actor->t.t.mat;
     if ((!gAction_replay_mode
-        || !ARReplayIsReallyPaused()
-        || pGroove->path_mode == eMove_controlled
-        || pGroove->path_mode == eMove_absolute) && !(pGroove->block_flags & 0x1)) {
+            || !ARReplayIsReallyPaused()
+            || pGroove->path_mode == eMove_controlled
+            || pGroove->path_mode == eMove_absolute)
+        && !(pGroove->block_flags & 0x1)) {
         PathGrooveBastard(pGroove, pTime, the_mat, pInterrupt_it);
     }
-    if (((pGroove->object_type != eGroove_object_none || pGroove->lollipop_mode != eLollipop_none)
-            && (!gAction_replay_mode
-                    || !ARReplayIsReallyPaused()
-                    || pGroove->object_mode == eMove_controlled
-                    || pGroove->object_mode == eMove_absolute)) & !(pGroove->block_flags & 0x2)) {
+    if ((pGroove->object_type != eGroove_object_none || pGroove->lollipop_mode != eLollipop_none)
+        && (!gAction_replay_mode
+            || !ARReplayIsReallyPaused()
+            || pGroove->object_mode == eMove_controlled
+            || pGroove->object_mode == eMove_absolute)
+        && !(pGroove->block_flags & 0x2)) {
         the_mat->m[0][0] = 1.0f;
         the_mat->m[0][1] = 0.0f;
         the_mat->m[0][2] = 0.0f;
@@ -3380,14 +3379,14 @@ void C2_HOOK_FASTCALL GrooveThisDelic(tGroovidelic_spec* pGroove, tU32 pTime, in
         the_mat->m[3][1] = -pGroove->object_centre.v[1];
         the_mat->m[3][2] = -pGroove->object_centre.v[2];
         ObjectGrooveBastard(pGroove, pTime, the_mat, pInterrupt_it);
-        the_actor->t.t.mat.m[3][0] += pGroove->object_position.v[0] + pGroove->object_centre.v[0];
-        the_actor->t.t.mat.m[3][1] += pGroove->object_position.v[1] + pGroove->object_centre.v[1];
-        the_actor->t.t.mat.m[3][2] += pGroove->object_position.v[2] + pGroove->object_centre.v[2];
+        the_mat->m[3][0] = pGroove->object_position.v[0] + the_mat->m[3][0] + pGroove->object_centre.v[0];
+        the_mat->m[3][1] = pGroove->object_position.v[1] + the_mat->m[3][1] + pGroove->object_centre.v[1];
+        the_mat->m[3][2] = pGroove->object_position.v[2] + the_mat->m[3][2] + pGroove->object_centre.v[2];
         if (pGroove->lollipop_mode != eLollipop_none) {
             LollipopizeActor(pGroove->actor, &gCamera_to_world, pGroove->lollipop_mode);
         }
     }
-    if (pGroove->path_interrupt_status != old_path_interrupt || pGroove->object_interrupt_status != old_object_interrupt) {
+    if (old_path_interrupt != pGroove->path_interrupt_status || old_object_interrupt != pGroove->object_interrupt_status) {
         PipeSingleGrooveStop(
             pGroove - gGroovidelics_array,
             the_mat,

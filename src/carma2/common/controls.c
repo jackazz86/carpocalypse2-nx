@@ -743,7 +743,7 @@ void C2_HOOK_FASTCALL ReallySetSoundDetailLevel(int pLevel) {
         if (gSound_enabled) {
             S3StopOutletSound(pOutlet);
         }
-        pOutlet = gXXX_outlet;
+        pOutlet = gCar_outlet;
         if (gSound_enabled) {
             S3StopOutletSound(pOutlet);
         }
@@ -767,12 +767,15 @@ void C2_HOOK_FASTCALL ReallySetSoundDetailLevel(int pLevel) {
 // FUNCTION: CARMA2_HW 0x004420e0
 void C2_HOOK_FASTCALL ToggleMiniMap(void) {
 
-    if (gMap_view == 2) {
-        return;
+    if (gMap_view != 2) {
+        gMini_map_visible = !gMini_map_visible;
+        if (!gMini_map_visible) {
+            NewTextHeadupSlot(4, 0, 500, -4, GetMiscString(eMiscString_minimap_off));
+        } else {
+            NewTextHeadupSlot(4, 0, 500, -4, GetMiscString(eMiscString_minimap_on));
+        }
+        UpdateMapAndSaveOptions();
     }
-    gMini_map_visible = !gMini_map_visible;
-    NewTextHeadupSlot(4, 0, 500, -4, GetMiscString(gMini_map_visible ? eMiscString_minimap_on : eMiscString_minimap_off));
-    UpdateMapAndSaveOptions();
 }
 
 // Key: 'Enter'
@@ -787,7 +790,7 @@ void C2_HOOK_FASTCALL ToggleFlaps(void) {
             ToggleFlapsCB,
             &gProgram_state.current_car);
     } else {
-        tNet_message_chunk* chunk = NetAllocateMessageChunk(eNet_message_chunk_type_toggle_doors, 0);
+        tNet_message_chunk* chunk = NetGetToHostContents(eNet_message_chunk_type_toggle_doors, 0);
         tNet_game_player_info *player_info = NetPlayerFromCar(&gProgram_state.current_car);
         if (player_info != NULL) {
             chunk->toggle_doors.id = player_info->ID;
@@ -1050,21 +1053,11 @@ void C2_HOOK_FASTCALL SetFlag(int i) {
 }
 
 // FUNCTION: CARMA2_HW 0x00444350
-void C2_HOOK_FASTCALL SetFlag2(int i) {
-
+void C2_HOOK_FASTCALL SetFlag2(int pArg) {
+    (void)pArg;
     gAllow_car_flying = 1;
-    if (gNet_mode == eNet_mode_none) {
-        gCar_flying = !gCar_flying;
-        if (gCar_flying) {
-            NewTextHeadupSlot(4, 0, 500, -4, "We haev lift off!!");
-        } else {
-            NewTextHeadupSlot(4, 0, 500, -4, "Back down to Earth");
-        }
-        gAllow_car_flying = gCar_flying;
-    } else {
-        gCar_flying = 0;
-        gAllow_car_flying = 0;
-    }
+    ToggleFlying();
+    gAllow_car_flying = gCar_flying;
 }
 
 // Key: 'f4'
@@ -1254,7 +1247,11 @@ void C2_HOOK_FASTCALL ToggleFlying(void) {
 
     if (gAllow_car_flying && gNet_mode == eNet_mode_none) {
         gCar_flying = !gCar_flying;
-        NewTextHeadupSlot(4, 0, 500, -4, gCar_flying ? "We have lift off!!" : "Back down to Earth");
+        if (gCar_flying) {
+            NewTextHeadupSlot(4, 0, 500, -4, "We have lift off!!");
+        } else {
+            NewTextHeadupSlot(4, 0, 500, -4, "Back down to Earth");
+        }
     } else {
         gCar_flying = 0;
     }
@@ -1320,24 +1317,57 @@ void C2_HOOK_FASTCALL BuyOffense(void) {
 // Key: ' '
 // FUNCTION: CARMA2_HW 0x0040e430
 void C2_HOOK_FASTCALL ViewNetPlayer(void) {
+    tCar_spec* car;
+    tNet_game_player_info* net_player;
+    tNet_message* message;
+
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tNet_game_player_info, last_score_index, 0x94);
+    C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tNet_message_chunk_view_car, player, 0x4);
 
     if (!gOpponent_viewing_mode) {
+        return;
+    }
+    gNet_player_to_view_index++;
+    if (gNet_player_to_view_index >= gNumber_of_net_players) {
+        gNet_player_to_view_index = -1;
+    }
+    if (gNet_player_to_view_index >= 0) {
+        car = gNet_players[gNet_player_to_view_index].car;
     } else {
-        if (gProgram_state.cockpit_on) {
-            ToggleCockpit();
+        int best;
+        int idx;
+
+        car = gRace_board[0].car;
+        best = gRace_board[0].meter;
+        if (gCurrent_net_game->type == eNet_game_type_foxy) {
+            idx = gIt_or_fox;
+            if (idx >= 0 && idx < gNumber_of_net_players) {
+                car = gRace_board[idx].car;
+                goto leader_done;
+            }
         }
-        gNet_player_to_view_index++;
-        if (gNumber_of_net_players <= gNet_player_to_view_index) {
-            gNet_player_to_view_index = -1;
+        if (gNumber_of_net_players > 1) {
+            for (idx = 1; idx < gNumber_of_net_players; idx++) {
+                if (gRace_board[idx].meter < best) {
+                    best = gRace_board[idx].meter;
+                    car = gRace_board[idx].car;
+                }
+            }
         }
-        if (gNet_player_to_view_index >= 0) {
-            gCar_to_view = gNet_players[gNet_player_to_view_index].car;
-        } else {
-            gCar_to_view = GetRaceLeader();
-        }
+    leader_done:
+        ;
+    }
+    net_player = NetPlayerFromCar(car);
+    if (gNet_mode == eNet_mode_host) {
+        gCar_to_view = car;
         gCamera_yaw = 0;
         InitialiseExternalCamera();
-        PositionExternalCamera(gCar_to_view, 200u);
+        PositionExternalCamera(gCar_to_view, 200);
+    } else if (gNet_mode == eNet_mode_client && gCar_to_view_id != net_player->ID) {
+        gCar_to_view_id = net_player->ID;
+        message = NetBuildGuaranteedMessage(eNet_message_chunk_type_view_car, 0);
+        message->contents.view_car.player = gCar_to_view_id;
+        NetGuaranteedSendMessageToHost(gCurrent_net_game, message, NULL);
     }
 }
 
@@ -1584,7 +1614,7 @@ void C2_HOOK_FASTCALL ChangeCameraTypeInGame(void) {
     if (!gAction_replay_mode) {
 
         ChangeCameraType();
-        NewTextHeadupSlot2(4, 0, 1000, -4, GetMiscString(eMiscString_standard_cam) + gAction_replay_mode, 0);
+        NewTextHeadupSlot2(4, 0, 1000, -4, GetMiscString(eMiscString_standard_cam + gAction_replay_camera_mode), 0);
     }
 }
 
@@ -1695,6 +1725,11 @@ void C2_HOOK_FASTCALL CheckHorn3D(tCar_spec* pCar) {
 
 // FUNCTION: CARMA2_HW 0x00442140
 int C2_HOOK_FASTCALL CarWorldOffFallenCheckThingy(tCar_spec* pCar, int pCheck_around) {
+    br_vector3 car_pos;
+    br_vector3 offset_c;
+    br_vector3 offset_w;
+    int result;
+    int i;
 
     if (gCar_flying && pCar != NULL && pCar->driver == eDriver_local_human) {
         return 0;
@@ -1703,54 +1738,41 @@ int C2_HOOK_FASTCALL CarWorldOffFallenCheckThingy(tCar_spec* pCar, int pCheck_ar
         return 0;
     }
     if (pCar->number_of_wheels_on_ground != 0) {
-        int i;
-
         for (i = pCar->collision_info->box_face_start; i < pCar->collision_info->box_face_end; i++) {
-            const tFace_ref *face_ref;
-            face_ref = &gFace_list__car[i];
-            if (face_ref->material != NULL && face_ref->material->identifier != NULL && face_ref->material->identifier[0] == '^') {
+            if (gFace_list__car[i].material != NULL
+                    && gFace_list__car[i].material->identifier != NULL
+                    && gFace_list__car[i].material->identifier[0] == '^') {
                 return 1;
             }
         }
         return 0;
-    } else {
-        br_vector3 car_pos;
-        br_vector3 offset_c;
-        br_vector3 offset_w;
-        int result;
-
-        BrVector3Copy(&car_pos, &pCar->car_master_actor->t.t.translate.t);
-        car_pos.v[1] += 0.5f;
-        if (FindYVerticallyBelow2(&car_pos) >= -100.f) {
-            if (gMaterial_below->identifier != NULL && gMaterial_below->identifier[0] == '^') {
-                return 1;
-            }
-            return 0;
-        } else {
-            BrVector3Set(&offset_c, 0.f, 1.f, 0.f);
-            BrMatrix34ApplyV(&offset_w, &offset_c, &pCar->car_master_actor->t.t.mat);
-            BrVector3Add(&car_pos, &pCar->car_master_actor->t.t.translate.t, &offset_w);
-            if (FindYVerticallyBelow2(&car_pos) >= -100.f) {
-                return 0;
-            }
-            if (!pCheck_around) {
-                return 1;
-            }
-            pCar->car_master_actor->t.t.translate.t.v[0] += .05f;
-            result = CarWorldOffFallenCheckThingy(pCar, 0);
-            pCar->car_master_actor->t.t.translate.t.v[0] -= .05f;
-            if (!result) {
-                return 0;
-            }
-            pCar->car_master_actor->t.t.translate.t.v[2] += .05f;
-            result = CarWorldOffFallenCheckThingy(pCar, 0);
-            pCar->car_master_actor->t.t.translate.t.v[2] -= .05f;
-            if (!result) {
-                return 0;
-            }
-            return 1;
-        }
     }
+    BrVector3Copy(&car_pos, &pCar->car_master_actor->t.t.translate.t);
+    car_pos.v[1] += 0.5f;
+    if (FindYVerticallyBelow2(&car_pos) < -100.f) {
+        BrVector3Set(&offset_c, 0.f, 1.f, 0.f);
+        BrMatrix34ApplyV(&offset_w, &offset_c, &pCar->car_master_actor->t.t.mat);
+        BrVector3Add(&car_pos, &pCar->car_master_actor->t.t.translate.t, &offset_w);
+        if (FindYVerticallyBelow2(&car_pos) < -100.f) {
+            if (pCheck_around) {
+                pCar->car_master_actor->t.t.translate.t.v[0] += 0.05f;
+                result = CarWorldOffFallenCheckThingy(pCar, 0);
+                pCar->car_master_actor->t.t.translate.t.v[0] -= 0.05f;
+                if (!result) {
+                    return 0;
+                }
+                pCar->car_master_actor->t.t.translate.t.v[2] += 0.05f;
+                result = CarWorldOffFallenCheckThingy(pCar, 0);
+                pCar->car_master_actor->t.t.translate.t.v[2] -= 0.05f;
+                return result;
+            } else {
+                return 1;
+            }
+        }
+    } else if (gMaterial_below->identifier != NULL && gMaterial_below->identifier[0] == '^') {
+        return 1;
+    }
+    return 0;
 }
 
 // FUNCTION: CARMA2_HW 0x00442130
@@ -2051,7 +2073,7 @@ void C2_HOOK_FASTCALL CheckOtherRacingKeys(void) {
             total_difference %= 100;
             cost = 10 * (cost / 10);
             if (((total_repair_cost == 0 && cost != 0) || bodywork_repair_amount != 0.0f) && sound_tag == 0) {
-                sound_tag = DRS3StartSound(gCar_outlet, eSoundId_DamageRepair);
+                sound_tag = DRS3StartSound(gXXX_outlet, eSoundId_DamageRepair);
             }
             StopCarSmoking(&gProgram_state.current_car);
             if (cost == 0 && bodywork_repair_amount == 0.0) {
@@ -2386,11 +2408,13 @@ void C2_HOOK_FASTCALL EnterUserMessage(void) {
 
 // FUNCTION: CARMA2_HW 0x00444270
 void C2_HOOK_FASTCALL PollCameraControls(tU32 pCamera_period) {
-    int down0;
+    int left;
+    int right;
 
-    down0 = PDKeyDown(0);
-    if (down0 || PDKeyDown(1)) {
-        CheckMapMoveKeys(down0);
+    left = PDKeyDown(0);
+    right = PDKeyDown(1);
+    if (left || right) {
+        CheckMapMoveKeys(left, right);
         gCamera_key_flags.field_0x0_bit1 = 0;
         gCamera_key_flags.field_0x0_bit2 = 0;
         gCamera_key_flags.field_0x0_bit3 = 0;
@@ -2474,7 +2498,7 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL BrakeInstantly(void) {
     if (gProgram_state.current_car.number_of_wheels_on_ground != 0 && speed_squared > .0001f) {
         PratcamEvent(41);
         for (i = 0; i < 5; i++) {
-            DRS3StartSound(gCar_outlet, eSoundId_TyreScreeching + i);
+            DRS3StartSound(gXXX_outlet, eSoundId_TyreScreeching + i);
         }
     }
     if (speed_squared > .1f) {
@@ -2924,32 +2948,6 @@ void C2_HOOK_FASTCALL CycleCarSimplificationLevel(void) {
     sprintf(dst, src, gCar_simplification_level);
     NewTextHeadupSlot(4, 0, 2000, -4, dst);
     BrMemFree(dst);
-}
-
-// FUNCTION: CARMA2_HW 0x00446ee0
-void C2_HOOK_FASTCALL ToggleSky(void) {
-    int new_sky_on;
-
-    new_sky_on = !gSky_on;
-    if (gSky_on != new_sky_on) {
-        br_pixelmap* sky_texture = gSwap_sky_texture;
-        gSwap_sky_texture = gProgram_state.current_depth_effect.sky_texture;
-        gProgram_state.current_depth_effect.sky_texture = sky_texture;
-        gProgram_state.default_depth_effect.sky_texture = sky_texture;
-        if (gHorizon_material != NULL && sky_texture != NULL) {
-            gHorizon_material->colour_map = sky_texture;
-            BrMaterialUpdate(gHorizon_material, BR_MATU_ALL);
-            MungeSkyVs(gForward_sky_model, gHorizon_material);
-        }
-    }
-    if (gProgram_state.current_depth_effect.sky_texture != NULL) {
-        NewTextHeadupSlot(4, 0, 2000, -4, GetMiscString(eMiscString_sky_texture_on));
-    } else if (gSwap_sky_texture != NULL) {
-        NewTextHeadupSlot(4, 0, 2000, -4, GetMiscString(eMiscString_sky_texture_off));
-    } else {
-        NewTextHeadupSlot(4, 0, 2000, -4, GetMiscString(eMiscString_no_sky_texture_for_this_race));
-    }
-    gSky_on = new_sky_on;
 }
 
 // FUNCTION: CARMA2_HW 0x00444720
@@ -3553,6 +3551,48 @@ void C2_HOOK_FASTCALL TDamageTrans(void) {
 void C2_HOOK_FASTCALL TDamageLFWheel(void) {
 
     DamageLFWheel(21);
+}
+
+// FUNCTION: CARMA2_HW 0x00442060
+void C2_HOOK_FASTCALL TDamageLFBrake(void) {
+
+    DamageLFBrake(21);
+}
+
+// FUNCTION: CARMA2_HW 0x00442070
+void C2_HOOK_FASTCALL TDamageLRBrake(void) {
+
+    DamageLRBrake(21);
+}
+
+// FUNCTION: CARMA2_HW 0x00442080
+void C2_HOOK_FASTCALL TDamageLRWheel(void) {
+
+    DamageLRWheel(21);
+}
+
+// FUNCTION: CARMA2_HW 0x00442090
+void C2_HOOK_FASTCALL TDamageRFWheel(void) {
+
+    DamageRFWheel(21);
+}
+
+// FUNCTION: CARMA2_HW 0x004420a0
+void C2_HOOK_FASTCALL TDamageRFBrake(void) {
+
+    DamageRFBrake(21);
+}
+
+// FUNCTION: CARMA2_HW 0x004420b0
+void C2_HOOK_FASTCALL TDamageRRBrake(void) {
+
+    DamageRRBrake(21);
+}
+
+// FUNCTION: CARMA2_HW 0x004420c0
+void C2_HOOK_FASTCALL TDamageRRWheel(void) {
+
+    DamageRRWheel(21);
 }
 
 // FUNCTION: CARMA2_HW 0x00444c00

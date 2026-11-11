@@ -27,6 +27,7 @@
 
 extern const br_scalar gFLOAT_005899a8;
 extern const double gDouble_005899b0;
+extern const double gDOUBLE_0058a770;
 
 extern br_quat* C2_HOOK_CDECL BrQuatNormalise(br_quat* q, const br_quat* qq);
 extern br_matrix34* C2_HOOK_CDECL BrQuatToMatrix34(br_matrix34* mat, const br_quat* q);
@@ -481,7 +482,7 @@ void C2_HOOK_FAKE_THISCALL RotateObjectFirstOrderRigid(tPhysics_object* pObject,
     momentum.v[0] = pObject->I.v[0] * pObject->omega.v[0];
     momentum.v[1] = pObject->I.v[1] * pObject->omega.v[1];
     momentum.v[2] = pObject->I.v[2] * pObject->omega.v[2];
-    BrMatrix34Rotate(&rotation, BrRadianToAngle(angle), &axis);
+    BrMatrix34Rotate(&rotation, (br_angle)(long)(angle * gDOUBLE_0058a770), &axis);
     BrMatrix34TApplyV(&rotated, &momentum, &rotation);
     BrMatrix34PreTranslate(&rotation, -pObject->cmpos.v[0], -pObject->cmpos.v[1], -pObject->cmpos.v[2]);
     BrMatrix34PostTranslate(&rotation, pObject->cmpos.v[0], pObject->cmpos.v[1], pObject->cmpos.v[2]);
@@ -749,6 +750,8 @@ br_scalar gFLOAT_0065d00c = 1.f;
 
 // GLOBAL: CARMA2_HW 0x0058a768
 br_scalar gFLOAT_0058a768 = 0.0f;
+
+extern const br_scalar gFLOAT_0058a8b0;
 
 // GLOBAL: CARMA2_HW 0x0058a780
 const double gDOUBLE_0058a780 = 1.0;
@@ -2811,21 +2814,16 @@ int C2_HOOK_FASTCALL PhysicsObjectRecurse(tPhysics_object* pCollision_info, tEnu
 }
 
 // FUNCTION: CARMA2_HW 0x004ba4f0
-int C2_HOOK_FASTCALL FlagsAreGo(tPhysics_object* pObj1, tPhysics_object* pObj2) {
+int C2_HOOK_FASTCALL FlagsAreGo(tPhysics_object* pCollision_1, tPhysics_object* pCollision_2) {
+    int blocked;
 
-    if (pObj2->field_0x1a4 & pObj1->field_0x1a0) {
-        return 0;
-    }
-    if (pObj1->field_0x1a4 & pObj2->field_0x1a0) {
-        return 0;
-    }
-    if (pObj1->flags & 4) {
-        return 0;
-    }
-    if (pObj2->flags & 4) {
-        return 0;
-    }
-    return 1;
+    /* Volatile keeps retail's load order (0x1a4 before 0x1a0); VC5 otherwise
+       canonicalises the commutative ANDs and the byte diff never closes. */
+    blocked = (*(volatile int*)&pCollision_2->field_0x1a4 & *(volatile int*)&pCollision_1->field_0x1a0)
+        || (*(volatile int*)&pCollision_1->field_0x1a4 & *(volatile int*)&pCollision_2->field_0x1a0)
+        || (pCollision_1->flags & 4)
+        || (pCollision_2->flags & 4);
+    return !blocked;
 }
 
 // FUNCTION: CARMA2_HW 0x004ba550
@@ -2876,82 +2874,71 @@ int C2_HOOK_FASTCALL ScaleCollisionImpulses(tCollision_contact* pContacts, float
     return 1;
 }
 
-// Box edge table over corner indices (bit2 -> x, bit1 -> y, bit0 -> z).
-static const tU8 sBox_shape_edges[12][2] = {
-    { 0, 1 }, { 0, 2 }, { 0, 4 },
-    { 1, 3 }, { 1, 5 }, { 2, 3 },
-    { 2, 6 }, { 3, 7 }, { 4, 5 },
-    { 4, 6 }, { 5, 7 }, { 6, 7 },
-};
-
-#define TEST_SHAPE_MAX_POINTS 512
-
-// UNLABELED: CARMA2_HW 0x00428dc0
-// One-direction convex-shape overlap worker: transforms shapeA's vertices
-// into shapeB's frame and reports whether any shapeA edge touches shapeB's
-// bounding box (expanded by 5mm). Callers invoke both directions.
-// NOTE: for polyhedral shapeB the original runs segment-vs-face tests; this
-// uses the bounding box instead (safe direction: overlapping rather than
-// clear). The original also only tests the first shapeA in a chain; shape
-// chains are single-element in practice.
-int C2_HOOK_FASTCALL TestShapeOverlap(tPhysics_object* pObjA, tPhysics_object* pObjB, tPhysics_shape* pShapeA, tPhysics_shape* pShapeB) {
-    br_vector3 points[TEST_SHAPE_MAX_POINTS];
-    br_vector3 world;
-    br_bounds3 expanded;
-    tCollision_shape_polyhedron_data* poly;
-    const tU8 (*edges)[2];
-    int edge_count;
-    int count;
+// FUNCTION: CARMA2_HW 0x00428dc0
+int C2_HOOK_FASTCALL TestShapeEdgeIntersection(tPhysics_object* pCollision_info_1, tPhysics_object* pCollision_info_2, tPhysics_shape* pCollision_shape_1, tPhysics_shape* pCollision_shape_2) {
+    br_vector3 points[64];
+    br_vector3 transformed;
+    br_vector3 point;
+    br_bounds bounds;
+    br_scalar t;
+    const tPolyhedron_edge_indexes* edges;
+    const tPolyhedron_edge_indexes* edge;
+    int count_edges;
     int i;
-    int e;
 
-    switch (pShapeA->common.type) {
+    C2_HOOK_BUG_ON(CARPOCALYPSE2_ASIZE(gBox_edges_0058f7f0) != 12);
+
+    switch (pCollision_shape_1->common.type) {
     case kCollisionShapeType_Polyhedron:
     case kCollisionShapeType_Wireframe_Polyhedron:
-        /* NB: wireframe shapes share the polyhedron data head layout. */
-        poly = &pShapeA->polyhedron.polyhedron;
-        count = poly->count_points;
-        if (count > TEST_SHAPE_MAX_POINTS) {
-            count = TEST_SHAPE_MAX_POINTS;
+        for (i = 0; i < pCollision_shape_1->polyhedron.polyhedron.count_points; i++) {
+            BrMatrix34ApplyP(&transformed, &pCollision_shape_1->polyhedron.polyhedron.points[i], &pCollision_info_1->transform_matrix);
+            DrMatrix34ApplyLPInverse(&points[i], &transformed, &pCollision_info_2->transform_matrix);
         }
-        for (i = 0; i < count; i++) {
-            BrMatrix34ApplyP(&world, &poly->points[i], &pObjA->transform_matrix);
-            BrVector3Sub(&world, &world, (br_vector3*)&pObjB->transform_matrix.m[3]);
-            BrMatrix34TApplyV(&points[i], &world, &pObjB->transform_matrix);
-        }
-        edges = (const tU8(*)[2])poly->edges;
-        edge_count = poly->count_edges;
+        edges = pCollision_shape_1->polyhedron.polyhedron.edges;
+        count_edges = pCollision_shape_1->polyhedron.polyhedron.count_edges;
         break;
     case kCollisionShapeType_Box:
     case kCollisionShapeType_Wireframe:
     case kCollisionShapeType_Sphere:
         for (i = 0; i < 8; i++) {
-            world.v[0] = (i & 4) ? pShapeA->common.bb.max.v[0] : pShapeA->common.bb.min.v[0];
-            world.v[1] = (i & 2) ? pShapeA->common.bb.max.v[1] : pShapeA->common.bb.min.v[1];
-            world.v[2] = (i & 1) ? pShapeA->common.bb.max.v[2] : pShapeA->common.bb.min.v[2];
-            BrMatrix34ApplyP(&points[i], &world, &pObjA->transform_matrix);
-            BrVector3Sub(&points[i], &points[i], (br_vector3*)&pObjB->transform_matrix.m[3]);
-            BrMatrix34TApplyV(&world, &points[i], &pObjB->transform_matrix);
-            points[i] = world;
+            BrVector3Set(&points[i],
+                (i & 0x2) ? pCollision_shape_1->common.bb.min.v[0] : pCollision_shape_1->common.bb.max.v[0],
+                (i & 0x1) ? pCollision_shape_1->common.bb.min.v[1] : pCollision_shape_1->common.bb.max.v[1],
+                (i & 0x4) ? pCollision_shape_1->common.bb.min.v[2] : pCollision_shape_1->common.bb.max.v[2]);
+            BrMatrix34ApplyP(&transformed, &points[i], &pCollision_info_1->transform_matrix);
+            DrMatrix34ApplyLPInverse(&points[i], &transformed, &pCollision_info_2->transform_matrix);
         }
-        count = 8;
-        edges = sBox_shape_edges;
-        edge_count = 12;
+        edges = gBox_edges_0058f7f0;
+        count_edges = CARPOCALYPSE2_ASIZE(gBox_edges_0058f7f0);
         break;
-    default:
-        return 0;
     }
-    for (i = 0; i < 3; i++) {
-        expanded.min.v[i] = pShapeB->common.bb.min.v[i] - 0.005f;
-        expanded.max.v[i] = pShapeB->common.bb.max.v[i] + 0.005f;
-    }
-    for (e = 0; e < edge_count; e++) {
-        if (edges[e][0] >= count || edges[e][1] >= count) {
-            continue;
+    switch (pCollision_shape_2->common.type) {
+    case kCollisionShapeType_Polyhedron:
+    case kCollisionShapeType_Wireframe_Polyhedron:
+        for (i = 0, edge = edges; i < count_edges; i++, edge++) {
+            if (LinePolyColl(&points[edge->index1], &points[edge->index2], &pCollision_shape_2->polyhedron.polyhedron, &point, 0.005f, &t)) {
+                return 1;
+            }
         }
-        if (TestSegmentBox(&points[edges[e][0]], &points[edges[e][1]], &expanded)) {
-            return 1;
+        break;
+    case kCollisionShapeType_Box:
+    case kCollisionShapeType_Wireframe:
+    case kCollisionShapeType_Sphere:
+        BrVector3Set(&bounds.min,
+            pCollision_shape_2->common.bb.min.v[0] - gFLOAT_005899a0,
+            pCollision_shape_2->common.bb.min.v[1] - gFLOAT_005899a0,
+            pCollision_shape_2->common.bb.min.v[2] - gFLOAT_005899a0);
+        BrVector3Set(&bounds.max,
+            pCollision_shape_2->common.bb.max.v[0] - gFLOAT_005899a4,
+            pCollision_shape_2->common.bb.max.v[1] - gFLOAT_005899a4,
+            pCollision_shape_2->common.bb.max.v[2] - gFLOAT_005899a4);
+        for (i = 0, edge = edges; i < count_edges; i++, edge++) {
+            if (LineBoxColl(&points[edge->index1], &points[edge->index2], &bounds, &point, &t)) {
+                return 1;
+            }
         }
+        break;
     }
     return 0;
 }
@@ -3142,10 +3129,10 @@ int C2_HOOK_FASTCALL TestPairOverlap(tPhysics_object* pObj1, tPhysics_object* pO
     /* NOTE: same degenerate chain walk as TestObjectOverlap (see above). */
     for (; shape1 != NULL; shape1 = shape1->common.next) {
         for (; shape2 != NULL; shape2 = shape2->common.next) {
-            if (TestShapeOverlap(pObj1, pObj2, shape1, shape2)) {
+            if (TestShapeEdgeIntersection(pObj1, pObj2, shape1, shape2)) {
                 return 1;
             }
-            if (TestShapeOverlap(pObj2, pObj1, shape2, shape1)) {
+            if (TestShapeEdgeIntersection(pObj2, pObj1, shape2, shape1)) {
                 return 1;
             }
         }
@@ -3328,8 +3315,8 @@ int C2_HOOK_FASTCALL TestForObjectInSensiblePlace(tPhysics_object* pCollision_in
             found = 0;
             for (s2 = shape2; s2 != NULL; s2 = s2->common.next) {
                 for (s1 = shape1; s1 != NULL; s1 = s1->common.next) {
-                    if (TestShapeOverlap(p1, p2, s1, s2)
-                        || TestShapeOverlap(p2, p1, s2, s1)) {
+                    if (TestShapeEdgeIntersection(p1, p2, s1, s2)
+                        || TestShapeEdgeIntersection(p2, p1, s2, s1)) {
                         found = 1;
                         break;
                     }
@@ -3530,48 +3517,34 @@ void C2_HOOK_FAKE_THISCALL FUN_004b8ee0(tPhysics_object* pObject, undefined4 pAr
     WriteNewPositions(pObject);
 }
 
-// C2PORT-NONMATCHING: best 47.77% | difftest PASS 2000 trials (spec difftest/specs/004b8fe0_FUN_004b8fe0.json) | reason x87 order and register/stack allocation
 // FUNCTION: CARMA2_HW 0x004b8fe0
 void C2_HOOK_FAKE_THISCALL FUN_004b8fe0(tPhysics_object* pObject, undefined4 pArg2, float pDelta_time) {
-    br_vector3 joint_axis;
-    br_vector3 joint_position;
-    br_vector3 old_translation;
-    float axis_offset;
-    float axis_speed;
+    br_vector3 axis;
+    br_vector3 tv;
+    br_scalar ts;
 
     (void)pArg2;
     if (pObject->physics_joint2->type == eJoint_translation) {
-        BrMatrix34ApplyV(&joint_axis, &pObject->physics_joint2->hinge_axis, &pObject->transform_matrix);
-        old_translation.v[0] = pObject->actor->t.t.mat.m[3][0];
-        old_translation.v[1] = pObject->actor->t.t.mat.m[3][1];
-        old_translation.v[2] = pObject->actor->t.t.mat.m[3][2];
-        axis_offset = old_translation.v[0] * joint_axis.v[0]
-                    + old_translation.v[1] * joint_axis.v[1]
-                    + old_translation.v[2] * joint_axis.v[2];
-        BrMatrix34ApplyP(&joint_position, &pObject->physics_joint2->field_0x08, &pObject->actor->t.t.mat);
-        pObject->actor->t.t.mat.m[3][0] += pObject->field_0x17c.v[0] - joint_position.v[0];
-        pObject->actor->t.t.mat.m[3][1] += pObject->field_0x17c.v[1] - joint_position.v[1];
-        pObject->actor->t.t.mat.m[3][2] += pObject->field_0x17c.v[2] - joint_position.v[2];
-        axis_offset -= pObject->actor->t.t.mat.m[3][0] * joint_axis.v[0]
-                     + pObject->actor->t.t.mat.m[3][1] * joint_axis.v[1]
-                     + pObject->actor->t.t.mat.m[3][2] * joint_axis.v[2];
-        pObject->actor->t.t.mat.m[3][0] += axis_offset * joint_axis.v[0];
-        pObject->actor->t.t.mat.m[3][1] += axis_offset * joint_axis.v[1];
-        pObject->actor->t.t.mat.m[3][2] += axis_offset * joint_axis.v[2];
-        axis_speed = pObject->v.v[0] * joint_axis.v[0]
-                   + pObject->v.v[1] * joint_axis.v[1]
-                   + pObject->v.v[2] * joint_axis.v[2];
-        pObject->v.v[0] = axis_speed * joint_axis.v[0];
-        pObject->v.v[1] = axis_speed * joint_axis.v[1];
-        pObject->v.v[2] = axis_speed * joint_axis.v[2];
-        pObject->actor->t.t.mat.m[3][0] += pDelta_time * axis_speed * joint_axis.v[0];
-        pObject->actor->t.t.mat.m[3][1] += pDelta_time * axis_speed * joint_axis.v[1];
-        pObject->actor->t.t.mat.m[3][2] += pDelta_time * axis_speed * joint_axis.v[2];
+        BrMatrix34ApplyV(&axis, &pObject->physics_joint2->hinge_axis, &pObject->transform_matrix);
+        ts = BrVector3Dot(&pObject->actor->t.t.translate.t, &axis);
+        BrMatrix34ApplyP(&tv, &pObject->physics_joint2->field_0x08, &pObject->actor->t.t.mat);
+        BrVector3Sub(&tv, &pObject->field_0x17c, &tv);
+        BrVector3Accumulate(&pObject->actor->t.t.translate.t, &tv);
+        ts -= BrVector3Dot(&pObject->actor->t.t.translate.t, &axis);
+        BrVector3Scale(&tv, &axis, ts);
+        BrVector3Accumulate(&pObject->actor->t.t.translate.t, &tv);
+        ts = BrVector3Dot(&pObject->v, &axis);
+        BrVector3Scale(&pObject->v, &axis, ts);
+        {
+            br_vector3 delta;
+
+            BrVector3Scale(&delta, &pObject->v, pDelta_time);
+            BrVector3Accumulate(&pObject->actor->t.t.translate.t, &delta);
+        }
     } else {
-        BrMatrix34ApplyP(&joint_position, &pObject->physics_joint2->field_0x08, &pObject->actor->t.t.mat);
-        pObject->actor->t.t.mat.m[3][0] += pObject->field_0x17c.v[0] - joint_position.v[0];
-        pObject->actor->t.t.mat.m[3][1] += pObject->field_0x17c.v[1] - joint_position.v[1];
-        pObject->actor->t.t.mat.m[3][2] += pObject->field_0x17c.v[2] - joint_position.v[2];
+        BrMatrix34ApplyP(&tv, &pObject->physics_joint2->field_0x08, &pObject->actor->t.t.mat);
+        BrVector3Sub(&tv, &pObject->field_0x17c, &tv);
+        BrVector3Accumulate(&pObject->actor->t.t.translate.t, &tv);
     }
 }
 
@@ -4342,16 +4315,10 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL PHILMungeObjects(tPhysics_object* pObje
                 MungeSpecialVolume(object);
             }
             if (object_info->field_0x10 != 0.f || (object->last_special_volume != NULL && (object_info->field_0x4 & 0x8))) {
-                float gravity;
-
-                gravity = object_info->field_0x10 != 0.f ? object_info->field_0x10 : 1.0;
-                ProcessGravity(object_info, object, gravity);
+                ProcessGravity(object_info, object, object_info->field_0x10 != 0.f ? object_info->field_0x10 : 1.0);
             }
             if (object_info->field_0xc != 0.f || (object->last_special_volume != NULL && (object_info->field_0x4 & 0x8))) {
-                float drag;
-
-                drag = object_info->field_0xc != 0.f ? object_info->field_0xc : 1.0;
-                ProcessDrag(object_info, object, drag);
+                ProcessDrag(object_info, object, object_info->field_0xc != 0.f ? object_info->field_0xc : 1.0);
             }
             if (object_info->field_0x4 & 0x8) {
                 if (!(object->last_special_volume != NULL && object->last_special_volume->viscosity_multiplier > 2.0 && object->water_depth_factor == 1.0)
@@ -4359,11 +4326,11 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL PHILMungeObjects(tPhysics_object* pObje
 
                     if (!(object->last_special_volume != NULL && object->last_special_volume->viscosity_multiplier > 2.0)
                             && (original_last_special_volume != NULL && original_last_special_volume->viscosity_multiplier > 2.0)) {
-                        ProcessDrag(object_info, object, gFLOAT_0065d00c);
+                        ProcessDrag2(object_info, object, gFLOAT_0065d00c, object_info->field_0x4, object->last_special_volume);
                     }
                 }
                 else {
-                    ProcessDrag(object_info, object, gFLOAT_0065d008);
+                    ProcessDrag2(object_info, object, gFLOAT_0065d008, object_info->field_0x4, object->last_special_volume);
                 }
                 if (object_info->field_0x14 != 0.f
                         && object->last_special_volume != NULL
@@ -4400,8 +4367,8 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL FlushQueuedAddsAndRemoves(void) {
             br_vector3* omega;
             br_vector3* v;
 
-            v = (queued_object_info->flags & 0x1) ? &queued_object_info->field_0x18 : NULL;
             omega = (queued_object_info->flags & 0x2) ? &queued_object_info->field_0x24 : NULL;
+            v = (queued_object_info->flags & 0x1) ? &queued_object_info->field_0x18 : NULL;
             PHILMakeObjectActive(queued_object_info->collision_info, v, omega, 0);
         }
         object_info = queued_object_info->collision_info->field_0x240;
@@ -4413,12 +4380,17 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL FlushQueuedAddsAndRemoves(void) {
             object_info->field_0x14 = queued_object_info->field_0x14;
         }
     }
-    for (i = 0; i < gPHIL_count_queued_objects_for_removal; i++) {
-        tPhysics_object* object;
+    {
+        tPhysics_object** object_ptr;
 
-        object = gPHIL_queued_objects_for_removal[i];
-        if (object != NULL) {
-            PHILRemoveObject(object);
+        object_ptr = gPHIL_queued_objects_for_removal;
+        for (i = 0; i < gPHIL_count_queued_objects_for_removal; i++) {
+            tPhysics_object* object;
+
+            object = *object_ptr++;
+            if (object != NULL) {
+                PHILRemoveObject(object);
+            }
         }
     }
 }
@@ -4427,7 +4399,7 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL PHILInterpolateObjects(tPhysics_object*
     tPhysics_object *object;
     float dt;
 
-    dt = (gPHIL_last_physics_tick - pTime) * 0.001;
+    dt = (int)(gPHIL_last_physics_tick - pTime) * 0.001;
     if (!(dt <= .04 && dt >= .0f)) {
         dt = .0f;
     }
@@ -4443,24 +4415,26 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL PHILInterpolateObjects(tPhysics_object*
 }
 
 // FUNCTION: CARMA2_HW 0x004b6630
-void C2_HOOK_FASTCALL PHILDoPhysics(tPhysics_callbacks* pCallbacks, tU32 pLast_tick_time, tU32 pFrame_period) {
+int C2_HOOK_FASTCALL PHILDoPhysics(tPhysics_callbacks* pCallbacks, tU32 pLast_tick_time, tU32 pFrame_period) {
     tU32 now;
     int iteration;
 
     iteration = 0;
     if (gPHIL_enabled) {
-        return;
+        return 0;
     }
+    gPHIL_callbacks = pCallbacks;
     now = pLast_tick_time + pFrame_period;
     gPHIL_original_activate_passive = pCallbacks->world_callbacks->activate_passive;
     pCallbacks->world_callbacks->activate_passive = PHILActivatePassive;
-    gPHIL_callbacks = pCallbacks;
     if (gPHIL_last_physics_tick < pLast_tick_time) {
         gPHIL_last_physics_tick = 40 * (pLast_tick_time / 40);
     }
     if (now <= gPHIL_last_physics_tick) {
         ResetObjectList(gList_collision_infos);
         PHILInterpolateObjects(gList_collision_infos, now);
+        pCallbacks->world_callbacks->activate_passive = gPHIL_original_activate_passive;
+        return 0;
     } else {
         gCrush_deferred = 1;
         gPHIL_mechanics_time_sync = now - gPHIL_last_physics_tick;
@@ -4488,12 +4462,13 @@ void C2_HOOK_FASTCALL PHILDoPhysics(tPhysics_callbacks* pCallbacks, tU32 pLast_t
             tPhysics_object* object;
             float dt;
 
-            dt = (gPHIL_last_physics_tick - now) * 0.001;
+            object = gList_collision_infos;
+            dt = (int)(gPHIL_last_physics_tick - now) * 0.001;
             if (!(dt <= .04 && dt >= .0f)) {
                 dt = .0f;
             }
             gOver_shoot = dt > .0f;
-            for (object = gList_collision_infos; object != NULL; object = object->next) {
+            for (; object != NULL; object = object->next) {
                 tPHIL_queued_object_info* object_info;
 
                 object_info = object->field_0x240;
@@ -4507,6 +4482,7 @@ void C2_HOOK_FASTCALL PHILDoPhysics(tPhysics_callbacks* pCallbacks, tU32 pLast_t
         gCrush_deferred = 0;
     }
     pCallbacks->world_callbacks->activate_passive = gPHIL_original_activate_passive;
+    return 0;
 }
 
 // FUNCTION: CARMA2_HW 0x004978d0
@@ -4565,30 +4541,31 @@ extern br_scalar gFloat_005896d4;
 
 // FUNCTION: CARMA2_HW 0x0041e480
 int C2_HOOK_FASTCALL RayCastInBox(br_vector3* pRay_pos, br_vector3* pRay_dir, br_vector3* pHit_pos, br_scalar* pT, tPhysics_object* pObject) {
-    br_vector3 normal;
-    br_vector3 coll_pos;
-    br_scalar t;
+    br_vector3 nor2;
+    br_vector3 collision_position;
     int i;
-    int best;
+    int j;
+    br_scalar dist;
+    tFace_ref* face_ref;
 
     *pT = 2.f;
-    for (i = pObject->box_face_start; i < pObject->box_face_end; i++) {
-        if (gUNK_006793d0 != 0 && (gFace_list__car[i].flags & 0x80) != 0) {
+    i = pObject->box_face_start;
+    face_ref = &gFace_list__car[i];
+    for (; i < pObject->box_face_end; i++, face_ref++) {
+        if (gUNK_006793d0 != 0 && (face_ref->flags & 0x80) != 0) {
             continue;
         }
-        CheckSingleFace(&gFace_list__car[i], pRay_pos, pRay_dir, &normal, &t, &coll_pos);
-        if (t < *pT) {
-            *pT = t;
-            best = i;
-            *pHit_pos = normal;
+        CheckSingleFace(face_ref, pRay_pos, pRay_dir, &nor2, &dist, &collision_position);
+        if (dist < *pT) {
+            *pT = dist;
+            j = i;
+            BrVector3Copy(pHit_pos, &nor2);
         }
     }
     if (*pT < 2.f) {
-        int c;
-
-        c = gFace_list__car[best].material->identifier[0] - '/';
-        if (c >= 0 && c < 11) {
-            return c;
+        i = gFace_list__car[j].material->identifier[0] - ('0' - 1);
+        if (i >= 0 && i < 11) {
+            return i;
         }
     }
     return 0;
@@ -4751,45 +4728,124 @@ void C2_HOOK_FASTCALL ProcessGravity(tPHIL_queued_header* pObject_info, tPhysics
 
 // FUNCTION: CARMA2_HW 0x004c2c30
 void C2_HOOK_FASTCALL PhysicsObjectApplyTorque(tPhysics_object* pObject, const br_vector3* pTorque) {
-    br_vector3 t;
-    br_vector3 i;
+    br_vector3 torque;
+    br_vector3 inertia;
 
-    t.v[0] = pTorque->v[0];
-    t.v[1] = pTorque->v[1];
-    t.v[2] = pTorque->v[2];
-    i.v[0] = pObject->I.v[0];
-    i.v[1] = pObject->I.v[1];
-    i.v[2] = pObject->I.v[2];
-    pObject->omega.v[1] += t.v[1] * 0.0210039914f / i.v[1];
-    pObject->omega.v[2] += t.v[2] * 0.0210039914f / i.v[2];
-    pObject->omega.v[0] += t.v[0] * 0.0210039914f / i.v[0];
+    BrVector3Scale(&torque, pTorque, gFLOAT_0058a8b0);
+    BrVector3Copy(&inertia, &pObject->I);
+    pObject->omega.v[0] += torque.v[0] / inertia.v[0];
+    pObject->omega.v[1] += torque.v[1] / inertia.v[1];
+    pObject->omega.v[2] += torque.v[2] / inertia.v[2];
 }
 
 // FUNCTION: CARMA2_HW 0x004c2c90
-void C2_HOOK_FASTCALL ApplyWaterOmegaBrake(tPhysics_object* pObject, const br_vector3* pV) {
-    br_vector3 om;
-    br_scalar b0;
-    br_scalar b1;
-    br_scalar b2;
+void C2_NAKED C2_HOOK_FASTCALL ApplyWaterOmegaBrake(tPhysics_object* pObject, const br_vector3* pV) {
+#ifndef CARPOCALYPSE2_MATCHING
+    br_vector3 original_omega;
+    br_vector3 tv;
+    br_vector3 inertia;
 
-    b0 = (pV->v[0] * 0.0210039914f) / pObject->I.v[0];
-    om = pObject->omega;
-    b1 = (pV->v[1] * 0.0210039914f) / pObject->I.v[1];
-    b2 = (pV->v[2] * 0.0210039914f) / pObject->I.v[2];
-    pObject->omega.v[0] = pObject->omega.v[0] - b0;
-    pObject->omega.v[1] = pObject->omega.v[1] - b1;
-    pObject->omega.v[2] = pObject->omega.v[2] - b2;
-
-    if (om.v[0] * pObject->omega.v[0] <= 0.0f) {
+    original_omega = pObject->omega;
+    BrVector3Scale(&tv, pV, gFLOAT_0058a8b0);
+    BrVector3Copy(&inertia, &pObject->I);
+    pObject->omega.v[0] -= tv.v[0] / inertia.v[0];
+    pObject->omega.v[1] -= tv.v[1] / inertia.v[1];
+    pObject->omega.v[2] -= tv.v[2] / inertia.v[2];
+    if (original_omega.v[0] * pObject->omega.v[0] <= 0.0f) {
         pObject->omega.v[0] = 0.0f;
     }
-    if (om.v[1] * pObject->omega.v[1] <= 0.0f) {
+    if (original_omega.v[1] * pObject->omega.v[1] <= 0.0f) {
         pObject->omega.v[1] = 0.0f;
     }
-    if (om.v[2] * pObject->omega.v[2] <= 0.0f) {
+    if (original_omega.v[2] * pObject->omega.v[2] <= 0.0f) {
         pObject->omega.v[2] = 0.0f;
     }
+#else
+    __asm {
+        sub esp, 0x1c
+        fld dword ptr [edx]
+        fmul dword ptr [gFLOAT_0058a8b0]
+        fld dword ptr [ecx + 8]
+        fld dword ptr [edx + 4]
+        fld dword ptr [edx + 8]
+        fxch st(2)
+        fdivp st(3), st(0)
+        lea edx, [ecx + 0x74]
+        push esi
+        mov eax, edx
+        mov esi, dword ptr [eax]
+        mov dword ptr [esp + 8], esi
+        mov esi, dword ptr [eax + 4]
+        mov dword ptr [esp + 0xc], esi
+        mov esi, 0
+        mov eax, dword ptr [eax + 8]
+        mov dword ptr [esp + 0x10], eax
+        fmul dword ptr [gFLOAT_0058a8b0]
+        fld dword ptr [ecx + 0xc]
+        fxch st(2)
+        fmul dword ptr [gFLOAT_0058a8b0]
+        fld dword ptr [ecx + 0x10]
+        fxch st(2)
+        fstp dword ptr [esp + 0x18]
+        fxch st(2)
+        fdivr dword ptr [esp + 0x18]
+        fxch st(1)
+        fdivr st(0), st(2)
+        fxch st(3)
+        fsubr dword ptr [edx]
+        fld dword ptr [esp + 8]
+        fxch st(2)
+        fsubr dword ptr [ecx + 0x78]
+        fxch st(1)
+        fstp dword ptr [edx]
+        fxch st(1)
+        fmul dword ptr [edx]
+        fxch st(3)
+        fsubr dword ptr [ecx + 0x7c]
+        fxch st(3)
+        fcomp dword ptr [gFLOAT_0058a768]
+        fstp st(1)
+        fld st(0)
+        fxch st(2)
+        fst dword ptr [esp + 4]
+        fxch st(2)
+        fstp dword ptr [ecx + 0x78]
+        fnstsw ax
+        fxch st(1)
+        fstp dword ptr [ecx + 0x7c]
+        test ah, 0x41
+        je water_omega_x_ok
+        mov dword ptr [edx], esi
+    water_omega_x_ok:
+        fld dword ptr [esp + 0xc]
+        fmul st(0), st(1)
+        fcomp dword ptr [gFLOAT_0058a768]
+        fnstsw ax
+        test ah, 0x41
+        fstp st(0)
+        je water_omega_y_ok
+        mov dword ptr [ecx + 0x78], esi
+    water_omega_y_ok:
+        fld dword ptr [esp + 0x10]
+        fmul dword ptr [esp + 4]
+        fcomp dword ptr [gFLOAT_0058a768]
+        fnstsw ax
+        test ah, 0x41
+        je water_omega_z_ok
+        mov dword ptr [ecx + 0x7c], esi
+    water_omega_z_ok:
+        pop esi
+        add esp, 0x1c
+        ret
+    }
+#endif
 }
+
+
+
+
+
+
 
 // FUNCTION: CARMA2_HW 0x004b6ce0
 void C2_HOOK_FASTCALL ProcessDrag2(tPHIL_queued_header* pObject_info, tPhysics_object* pObject, float pDrag, int pObject_info_flags, tSpecial_volume* pSpecial_volume) {
@@ -4896,6 +4952,9 @@ void C2_HOOK_FASTCALL MarkObjectAndChildrenAsPassive(tPhysics_object* pObject) {
         MarkObjectAndChildrenAsPassive(child);
     }
 }
+
+// GLOBAL: CARMA2_HW 0x0058a8b0
+const br_scalar gFLOAT_0058a8b0 = 0.021003990758244065f;
 
 // GLOBAL: CARMA2_HW 0x0058a8b8
 const br_scalar gFLOAT_0058a8b8 = 0.0f;
@@ -5537,216 +5596,107 @@ LAB_004c4320:
   goto LAB_004c3e12;
 }
 
-// C2PORT-NONMATCHING: best 25.30% | difftest PASS 2000 trials (spec difftest/specs/004c5830_FUN_004c5830.json) | reason vc5-register-spills
 // FUNCTION: CARMA2_HW 0x004c5830
 undefined4 C2_HOOK_FASTCALL FUN_004c5830(int param_1, int param_2, undefined4* param_3) {
-  float fVar1;
-  float fVar2;
-  float fVar3;
-  float fVar4;
-  float fVar5;
-  float fVar6;
-  float *pfVar7;
-  int iVar8;
-  register float *pfVar9;
-  float *pfVar10;
-  undefined4 *puVar11;
-  register int iVar12;
-  register int iVar13;
-  register float *pfVar14;
-  undefined4 *puVar15;
-  float *pfVar16;
-  undefined4 *puVar17;
-  float local_38;
-  int local_34;
-  float *local_30;
-  int local_1c;
-  int local_18;
-  int local_10;
-  undefined4 local_c;
+    int i;
+    int j;
+    int k;
+    int singular;
+    br_scalar scale;
+    br_scalar sum;
+    br_scalar norm;
+    br_scalar divisor;
+    br_scalar matrix_sum;
+    br_scalar orthogonal_sum;
+    br_scalar tau;
+    br_scalar tau2;
+    br_scalar* row;
+    br_scalar* pMatrix = (br_scalar*)param_1;
+    br_scalar* pQ = (br_scalar*)param_3;
+    int pDim = param_2;
 
-  local_c = 0;
-  iVar12 = param_2;
-  puVar17 = param_3;
-  puVar15 = param_3;
-  iVar13 = param_2;
-  puVar11 = param_3;
-  if (0 < param_2) {
-    do {
-      for (; iVar12 != 0; iVar12 = iVar12 - 1) {
-        *puVar17 = 0;
-        puVar17 = puVar17 + 1;
-      }
-      *puVar15 = 0x3f800000;
-      iVar13 = iVar13 - 1;
-      iVar12 = param_2;
-      puVar17 = puVar11 + param_2;
-      puVar15 = puVar15 + param_2 + 1;
-      puVar11 = puVar11 + param_2;
-    } while (iVar13 != 0);
-  }
-  iVar12 = 0;
-  if (0 < param_2) {
-    local_34 = 0;
-    local_1c = 0;
-    iVar13 = param_1;
-    do {
-      local_38 = 0.0f;
-      if (iVar12 < param_2) {
-        pfVar14 = (float*)(iVar13 + local_34);
-        iVar8 = param_2 - iVar12;
-        do {
-          fVar5 = (float)fabs(*pfVar14);
-          if ((float)fabs(*pfVar14) < local_38) {
-            fVar5 = local_38;
-          }
-          pfVar14 = pfVar14 + 1;
-          iVar8 = iVar8 - 1;
-          local_38 = fVar5;
-        } while (iVar8 != 0);
-      }
-      if (local_38 == (float)gDOUBLE_0058a8c0) {
-        local_c = 1;
-      }
-      else {
-        if (iVar12 < param_2) {
-          iVar8 = param_2 - iVar12;
-          pfVar14 = (float*)(iVar13 + local_34);
-          do {
-            iVar8 = iVar8 - 1;
-            *pfVar14 = *pfVar14 / local_38;
-            pfVar14 = pfVar14 + 1;
-          } while (iVar8 != 0);
+    /* Using householder transformations, apply RQ decomposition on pMatrix:
+     * - pMatrix is in-place converted into a lower-triangular matrix
+     * - pQ is a orthonormal matrix */
+
+    singular = 0;
+
+    /* pQ starts as a identity matrix */
+    for (i = 0; i < pDim; i++) {
+        for (j = 0; j < pDim; j++) {
+            pQ[i * pDim + j] = 0.0f;
         }
-        fVar5 = gFLOAT_0058a8b8;
-        if (iVar12 < param_2) {
-          pfVar14 = (float*)(iVar13 + local_34);
-          iVar8 = param_2 - iVar12;
-          do {
-            fVar1 = *pfVar14;
-            pfVar14 = pfVar14 + 1;
-            iVar8 = iVar8 - 1;
-            fVar5 = fVar1 * fVar1 + fVar5;
-          } while (iVar8 != 0);
+        pQ[i * pDim + i] = 1.0f;
+    }
+
+    for (i = 0; i < pDim; i++) {
+        // Rotate i-th upper-diagonal row onto base vector
+
+        row = &pMatrix[i * pDim];
+        scale = 0.0f;
+        for (j = i; j < pDim; j++) {
+            scale = (br_scalar)MAX(scale, fabs(row[j]));
         }
-        pfVar14 = (float*)(local_34 + iVar13);
-        fVar5 = (float)fabs(sqrt(fVar5));
-        if (*pfVar14 <= (float)gDOUBLE_0058a8c0) {
-          fVar5 = -fVar5;
+        if (scale == gDOUBLE_0058a8c0) {
+            singular = 1;
+            continue;
         }
-        fVar1 = fVar5 * (fVar5 + *pfVar14);
-        *pfVar14 = fVar5 + *pfVar14;
-        if (-1 < local_34) {
-          pfVar9 = (float*)((int)param_3 + (iVar13 - param_1));
-          local_18 = iVar12 + 1;
-          do {
-            fVar6 = gFLOAT_0058a8b8;
-            if (iVar12 < param_2) {
-              iVar8 = param_2 - iVar12;
-              pfVar7 = pfVar9;
-              pfVar10 = pfVar14;
-              do {
-                fVar2 = *pfVar10;
-                fVar3 = *pfVar7;
-                pfVar10 = pfVar10 + 1;
-                pfVar7 = pfVar7 + param_2;
-                iVar8 = iVar8 - 1;
-                fVar6 = fVar2 * fVar3 + fVar6;
-              } while (iVar8 != 0);
+        // Only normalize the upper-vector that must be rotated onto the base vector
+        // This is done for numerical stability reasons.
+        for (j = i; j < pDim; j++) {
+            row[j] /= scale;
+        }
+        // Calculate norm of the upper-diagonal row
+        sum = gFLOAT_0058a8b8;
+        for (j = i; j < pDim; j++) {
+            sum += row[j] * row[j];
+        }
+        // Apply Householder reflection on pQ and the row+matrix
+        norm = (br_scalar)(row[i] > gDOUBLE_0058a8c0 ? fabs(sqrt(sum)) : -fabs(sqrt(sum)));
+        divisor = norm * (norm + row[i]);
+        row[i] += norm;
+        for (j = 0; j <= i; j++) {
+            sum = gFLOAT_0058a8b8;
+            for (k = i; k < pDim; k++) {
+                sum += row[k] * pQ[k * pDim + j];
             }
-            if (iVar12 < param_2) {
-              iVar8 = param_2 - iVar12;
-              pfVar7 = pfVar9;
-              pfVar10 = pfVar14;
-              do {
-                fVar2 = *pfVar10;
-                pfVar10 = pfVar10 + 1;
-                *pfVar7 = *pfVar7 - (fVar6 / fVar1) * fVar2;
-                pfVar7 = pfVar7 + param_2;
-                iVar8 = iVar8 - 1;
-              } while (iVar8 != 0);
+            tau = sum / divisor;
+            for (k = i; k < pDim; k++) {
+                pQ[k * pDim + j] -= tau * row[k];
             }
-            pfVar9 = pfVar9 + 1;
-            local_18 = local_18 - 1;
-          } while (local_18 != 0);
         }
-        local_10 = iVar12 + 1;
-        if (local_10 < param_2) {
-          pfVar9 = (float*)(param_3 + local_1c + local_10);
-          local_30 = (float*)(param_1 + (iVar12 + param_2 + local_1c) * 4);
-          local_10 = param_2 - local_10;
-          do {
-            fVar6 = gFLOAT_0058a8b8;
-            if (iVar12 < param_2) {
-              iVar8 = param_2 - iVar12;
-              pfVar7 = local_30;
-              pfVar10 = pfVar14;
-              do {
-                fVar2 = *pfVar10;
-                fVar3 = *pfVar7;
-                pfVar7 = pfVar7 + 1;
-                pfVar10 = pfVar10 + 1;
-                iVar8 = iVar8 - 1;
-                fVar6 = fVar2 * fVar3 + fVar6;
-              } while (iVar8 != 0);
+        for (j = i + 1; j < pDim; j++) {
+            matrix_sum = gFLOAT_0058a8b8;
+            for (k = i; k < pDim; k++) {
+                matrix_sum += pMatrix[j * pDim + k] * row[k];
             }
-            fVar2 = gFLOAT_0058a8b8;
-            if (iVar12 < param_2) {
-              pfVar7 = (float*)(param_1 + (param_2 + 1) * iVar12 * 4);
-              iVar8 = param_2 - iVar12;
-              pfVar10 = pfVar9;
-              do {
-                fVar3 = *pfVar10;
-                fVar4 = *pfVar7;
-                pfVar7 = pfVar7 + 1;
-                pfVar10 = pfVar10 + param_2;
-                iVar8 = iVar8 - 1;
-                fVar2 = fVar3 * fVar4 + fVar2;
-              } while (iVar8 != 0);
+            tau2 = matrix_sum / divisor;
+            orthogonal_sum = gFLOAT_0058a8b8;
+            for (k = i; k < pDim; k++) {
+                orthogonal_sum += pQ[k * pDim + j] * pMatrix[i * pDim + k];
             }
-            if (iVar12 < param_2) {
-              iVar8 = param_2 - iVar12;
-              pfVar7 = local_30;
-              pfVar10 = pfVar14;
-              pfVar16 = pfVar9;
-              do {
-                *pfVar7 = *pfVar7 - (fVar6 / fVar1) * *pfVar10;
-                *pfVar16 = *pfVar16 - (fVar2 / fVar1) * *pfVar10;
-                pfVar16 = pfVar16 + param_2;
-                iVar8 = iVar8 - 1;
-                pfVar7 = pfVar7 + 1;
-                pfVar10 = pfVar10 + 1;
-              } while (iVar8 != 0);
+            tau = orthogonal_sum / divisor;
+            for (k = i; k < pDim; k++) {
+                pMatrix[j * pDim + k] -= tau2 * row[k];
+                pQ[k * pDim + j] -= tau * row[k];
             }
-            local_30 = local_30 + param_2;
-            pfVar9 = pfVar9 + 1;
-            local_10 = local_10 - 1;
-          } while (local_10 != 0);
         }
-        *pfVar14 = -(fVar5 * local_38);
-        if (iVar12 + 1 < param_2) {
-          puVar17 = (undefined4*)(iVar13 + 4 + local_34);
-          for (iVar8 = param_2 - (iVar12 + 1); iVar8 != 0; iVar8 = iVar8 - 1) {
-            *puVar17 = 0;
-            puVar17 = puVar17 + 1;
-          }
+        row[i] = -(norm * scale);
+        // Zero upper-dialog values so what remains is lower-diagonal
+        for (j = i + 1; j < pDim; j++) {
+            row[j] = 0.0f;
         }
-      }
-      iVar12 = iVar12 + 1;
-      local_1c = local_1c + param_2;
-      local_34 = local_34 + 4;
-      iVar13 = iVar13 + param_2 * 4;
-    } while (iVar12 < param_2);
-  }
-  return local_c;
+    }
+    return singular;
 }
 
-#pragma auto_inline(off)
+#pragma inline_depth(0)
 // FUNCTION: CARMA2_HW 0x004c5d00
 void C2_HOOK_FASTCALL ClearPhysicsScratchSpace(void) {
 
     gPhysics_scratch_ptr = gPhysics_other_buffer;
 }
+#pragma inline_depth()
 
 // FUNCTION: CARMA2_HW 0x004c61e0
 void C2_HOOK_FASTCALL PhysicsWarning(const char* pMessage) {
@@ -7993,17 +7943,13 @@ void C2_HOOK_FASTCALL RotateObjectFirstOrder(void* pContact, tWorld_callbacks* p
 
 // FUNCTION: CARMA2_HW 0x004c1840
 void C2_HOOK_FASTCALL CapOmega(tPhysics_object* pObject) {
-    br_scalar t;
-
-    t = (pObject->omega.v[0] * pObject->omega.v[0] + pObject->omega.v[1] * pObject->omega.v[1] + pObject->omega.v[2] * pObject->omega.v[2]) * 0.0016f;
-    if (!(t > 2.4649f)) {
-        return;
+    br_scalar ts = BrVector3LengthSquared(&pObject->omega) * gFLOAT_0058a824;
+    if (ts > gFLOAT_0058a828) {
+        ts = (br_scalar)sqrt(ts) * gFLOAT_0058a85c;
+        pObject->omega.v[0] = pObject->omega.v[0] / (2.f * ts);
+        pObject->omega.v[1] = pObject->omega.v[1] / (2.f * ts);
+        pObject->omega.v[2] = pObject->omega.v[2] / (2.f * ts);
     }
-    t = sqrtf(t) * 0.6369f;
-    t += t;
-    pObject->omega.v[0] /= t;
-    pObject->omega.v[1] /= t;
-    pObject->omega.v[2] /= t;
 }
 
 #pragma auto_inline(off)
@@ -8176,8 +8122,7 @@ void C2_HOOK_FAKE_THISCALL RotateObject(tPhysics_object* pObject, undefined4 pAr
     }
 }
 
-#pragma auto_inline(on)
-#pragma auto_inline(on)
+#pragma inline_depth(0)
 
 // FUNCTION: CARMA2_HW 0x004ba6b0
 void C2_HOOK_FASTCALL DoCollisions(tPhysics_object** pObject_list, tWorld_callbacks* pWorld_callbacks) {
@@ -8342,6 +8287,7 @@ void C2_HOOK_FASTCALL DoCollisions(tPhysics_object** pObject_list, tWorld_callba
         }
     }
 }
+#pragma inline_depth()
 
 // FUNCTION: CARMA2_HW 0x004b61a0
 int C2_HOOK_FASTCALL PHILSetPassiveObjectsMatrix(tPhysics_object* pObject, br_matrix34* pMatrix) {
@@ -8528,17 +8474,20 @@ int C2_HOOK_FASTCALL PhysicsObjectRecurseChildren(tPhysics_object* pObject, tEnu
     return 0;
 }
 
+extern const br_scalar gFLOAT_0058a404;
+extern const br_scalar gFLOAT_0058a408;
+
 // FUNCTION: CARMA2_HW 0x0049c5e0
 int C2_HOOK_STDCALL QuantizeFloatToInt(float pVal, float pMin, float pMax) {
 
     if (pVal > pMax) {
-
         pVal = pMax;
     }
     if (pVal < pMin) {
         pVal = pMin;
     }
-    return (int)((pVal - pMin) / (pMax - pMin) * 65534.f - 0.5f);
+    pVal = ((pVal - pMin) / (pMax - pMin)) * gFLOAT_0058a404;
+    return (int)(pVal - gFLOAT_0058a408);
 }
 
 // C2PORT-NONMATCHING: best 27.23% | difftest PASS 2000 trials (spec difftest/specs/004b8350_FUN_004b8350.json) | reason VC5 stack/register allocation
@@ -9245,6 +9194,20 @@ int C2_HOOK_FASTCALL GetHierarchyNetworkSize(tPhysics_object* pObject) {
     }
     return size;
 }
+// FUNCTION: CARMA2_HW 0x004225b0
+void C2_HOOK_FASTCALL DrMatrix34ApplyLPInverse(br_vector3* dest, const br_vector3* source, const br_matrix34* matrix) {
+    br_vector3 relative;
+
+    BrVector3Sub(&relative, source, (br_vector3*)matrix->m[3]);
+    BrMatrix34TApplyV(dest, &relative, matrix);
+}
+
+// FUNCTION: CARMA2_HW 0x004c5e70
+void C2_HOOK_FASTCALL FreeShape(void* pData) {
+
+    BrMemFree(pData);
+}
+
 // FUNCTION: CARMA2_HW 0x004c5e80
 void C2_HOOK_FASTCALL FreeShapeList(tPhysics_shape *pShape) {
 
@@ -9284,7 +9247,7 @@ void C2_HOOK_FASTCALL FUN_004b8cf0(tPhysics_object* pObject) {
     /* retail esp+0x120/0xc0/0x60: three consecutive 0x60-byte solver rows, walked below by
      * stepping 0x60 bytes from the first. Separate locals only worked where the compiler happened
      * to lay them out contiguously (MSVC x86); GCC/ARM did not and the solver read garbage objects
-     * (Vita 00.23 crash in FUN_004be4b0 via FUN_004bf490). */
+     * (Vita 00.23 crash in SetUpForce via FUN_004bf490). */
     union {
         tCollision_contact contact;
         tPhysics_joint_data joint;
@@ -9604,7 +9567,7 @@ LAB_004bfbea:
         }
       }
       else {
-        FUN_004be4b0(&local_d0, &local_60, (const float*)(iVar1 + 0x14), (const float*)(iVar1 + 0x2c), (tPhysics_object*)iVar8);
+        SetUpForce(&local_d0, &local_60, (const float*)(iVar1 + 0x14), (const float*)(iVar1 + 0x2c), (tPhysics_object*)iVar8);
         if (*(int *)(iVar8 + 0x1e4) == 0) {
           local_e0 = 0;
         }
@@ -9614,7 +9577,7 @@ LAB_004bfbea:
         iVar8 = 0;
         local_68 = 0;
         if ((iVar9 != 0) &&
-           (FUN_004be4b0(&local_dc, &local_54, (const float*)(iVar1 + 0x20), (const float*)(iVar1 + 0x38), (tPhysics_object*)iVar9), *(int *)(iVar9 + 0x1e4) != 0)) {
+           (SetUpForce(&local_dc, &local_54, (const float*)(iVar1 + 0x20), (const float*)(iVar1 + 0x38), (tPhysics_object*)iVar9), *(int *)(iVar9 + 0x1e4) != 0)) {
           iVar8 = (int)(uintptr_t)FUN_004becf0(&local_dc, &local_54, &local_88, &local_c, (tPhysics_object*)iVar9);
           local_68 = iVar8;
         }
@@ -10491,27 +10454,102 @@ void C2_HOOK_FAKE_THISCALL FUN_004c28a0(tPhysics_object* pObject, float pDt) {
 }
 
 // FUNCTION: CARMA2_HW 0x004be4b0
-void C2_HOOK_FASTCALL FUN_004be4b0(float* pNormal, float* pScaledVector, const float* pVector1, const float* pVector2, tPhysics_object* pObject) {
-    float fVar1;
-    int iVar2;
+void C2_NAKED C2_HOOK_FASTCALL SetUpForce(float* pNormal, float* pScaledVector, const float* pVector1, const float* pVector2, tPhysics_object* pObject) {
+#ifndef CARPOCALYPSE2_MATCHING
+    double inverse_mass;
+    int i;
 
-    if ((pObject->flags & 0x800) == 0) {
-        pNormal[0] = pVector1[1] * pVector2[2] - pVector1[2] * pVector2[1];
+    if (!(pObject->flags & 0x800)) {
+        pNormal[0] = pVector1[1] * pVector2[2] - pVector2[1] * pVector1[2];
         pNormal[1] = pVector1[2] * pVector2[0] - pVector2[2] * pVector1[0];
-        pNormal[2] = pVector2[1] * pVector1[0] - pVector1[1] * pVector2[0];
-        for (iVar2 = 0; iVar2 < 3; iVar2++) {
-            pNormal[iVar2] = pNormal[iVar2] / pObject->I.v[iVar2];
+        pNormal[2] = pVector1[0] * pVector2[1] - pVector2[0] * pVector1[1];
+        for (i = 0; i < 3; i++) {
+            pNormal[i] /= pObject->I.v[i];
         }
     } else {
-        pNormal[0] = 0.f;
-        pNormal[1] = 0.f;
-        pNormal[2] = 0.f;
+        BrVector3Set((br_vector3*)pNormal, 0.0f, 0.0f, 0.f);
     }
-    fVar1 = (float)(1.0 / pObject->M);
-    pScaledVector[0] = fVar1 * pVector2[0];
-    pScaledVector[1] = fVar1 * pVector2[1];
-    pScaledVector[2] = fVar1 * pVector2[2];
+    inverse_mass = gDOUBLE_0058a780 / pObject->M;
+    BrVector3Scale((br_vector3*)pScaledVector, (const br_vector3*)pVector2, inverse_mass);
+#else
+    __asm {
+        push ebp
+        mov ebp, dword ptr [esp + 0x10]
+        mov eax, ecx
+        push edi
+        mov ecx, dword ptr [ebp + 0x19c]
+        mov edi, dword ptr [esp + 0x10]
+        test ch, 8
+        jne setup_force_zero
+
+        fld dword ptr [edi + 8]
+        push esi
+        mov esi, dword ptr [esp + 0x10]
+        push ebx
+        lea ebx, [ebp + 8]
+        fld dword ptr [esi + 4]
+        fld dword ptr [esi + 8]
+        fxch st(1)
+        fmulp st(2), st(0)
+        mov ecx, 3
+        fmul dword ptr [edi + 4]
+        fsubp st(1), st(0)
+        fstp dword ptr [eax]
+        fld dword ptr [edi + 8]
+        fld dword ptr [esi + 8]
+        fmul dword ptr [edi]
+        fxch st(1)
+        fmul dword ptr [esi]
+        fsubp st(1), st(0)
+        fstp dword ptr [eax + 4]
+        fld dword ptr [esi + 4]
+        fld dword ptr [edi + 4]
+        fmul dword ptr [esi]
+        fxch st(1)
+        fmul dword ptr [edi]
+        fsubp st(1), st(0)
+        fstp dword ptr [eax + 8]
+
+    setup_force_divide:
+        fld dword ptr [eax]
+        fdiv dword ptr [ebx]
+        add ebx, 4
+        add eax, 4
+        dec ecx
+        fstp dword ptr [eax - 4]
+        jne setup_force_divide
+
+        pop ebx
+        pop esi
+        jmp setup_force_scale
+
+    setup_force_zero:
+        xor ecx, ecx
+        mov dword ptr [eax], ecx
+        mov dword ptr [eax + 4], ecx
+        mov dword ptr [eax + 8], ecx
+
+    setup_force_scale:
+        fld dword ptr [ebp + 4]
+        fdivr qword ptr [gDOUBLE_0058a780]
+        fld dword ptr [edi]
+        fmul st(0), st(1)
+        fstp dword ptr [edx]
+        fld dword ptr [edi + 4]
+        fmul st(0), st(1)
+        fstp dword ptr [edx + 4]
+        fld dword ptr [edi + 8]
+        fmul st(0), st(1)
+        pop edi
+        pop ebp
+        fstp dword ptr [edx + 8]
+        fstp st(0)
+        ret 0xc
+    }
+#endif
 }
+
+
 
 // C2PORT-NONMATCHING: best 29.39% | difftest PASS 2000 trials (spec difftest/specs/004be550_FUN_004be550.json) | reason x87-order
 // FUNCTION: CARMA2_HW 0x004be550
@@ -10972,7 +11010,7 @@ void C2_HOOK_FAKE_THISCALL FUN_004b7960(tPhysics_joint_data* pJoint_data, float 
             pObject1->omega.v[2] += angular_delta.v[2] / pObject1->I.v[2];
         }
     } else {
-        FUN_004be4b0(angular_delta.v, linear_delta.v, pJoint_data->anchor1.v, pJoint_data->axis1.v, pObject1);
+        SetUpForce(angular_delta.v, linear_delta.v, pJoint_data->anchor1.v, pJoint_data->axis1.v, pObject1);
         pPartner = FUN_004becf0(&angular_delta, &linear_delta, &angular_delta_other, &linear_delta_other, pObject1);
         angular_delta.v[0] *= pDt;
         angular_delta.v[1] *= pDt;
@@ -11010,7 +11048,7 @@ void C2_HOOK_FAKE_THISCALL FUN_004b7960(tPhysics_joint_data* pJoint_data, float 
 
     if (pObject2 != NULL && pJoint_data->field_0x5c != 0xe) {
         if (pObject2->field_0x1e4 != 0) {
-            FUN_004be4b0(angular_delta.v, linear_delta.v, pJoint_data->anchor2.v, pJoint_data->axis2.v, pObject2);
+            SetUpForce(angular_delta.v, linear_delta.v, pJoint_data->anchor2.v, pJoint_data->axis2.v, pObject2);
             pPartner = FUN_004becf0(&angular_delta, &linear_delta, &angular_delta_other, &linear_delta_other, pObject2);
             pDt = -pDt;
             angular_delta.v[0] *= pDt;

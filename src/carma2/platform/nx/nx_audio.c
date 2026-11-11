@@ -495,6 +495,11 @@ int PDS3UpdateChannelFrequency(tS3_channel* pChannel) {
     return 1;
 }
 
+int PDS3Return0_C(tS3_channel* pChannel) {
+    (void)pChannel;
+    return 0;
+}
+
 int PDS3Return0_B(void) {
     return 0;
 }

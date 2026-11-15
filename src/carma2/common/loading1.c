@@ -70,6 +70,50 @@ int gFunk_groove_flags[30];
 #include <windows.h>
 #endif
 
+#ifdef CARPOCALYPSE2_MATCHING
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern br_size_t C2_HOOK_FASTCALL PFfread(void* buf, br_size_t size, unsigned int n, void* f);
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern void C2_NORETURN C2_HOOK_CDECL FatalError();
+extern int C2_HOOK_FASTCALL PDFileUnlock(const char* pThe_path);
+extern int C2_HOOK_FASTCALL PFfclose(FILE* pFile);
+extern int C2_HOOK_FASTCALL PFfeof(FILE* pFile);
+extern int C2_HOOK_FASTCALL PFfgetc(FILE* pFile);
+extern char* C2_HOOK_FASTCALL PFfgets(char* buffer, br_size_t size, FILE* pFile);
+extern FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode);
+extern int C2_HOOK_FASTCALL PFungetc(int ch, FILE* pFile);
+extern tFrontend_spec gFrontend_QUIT;
+extern char gNext_crush_actor_id[];
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern char gQuickTime_call_component_with_storage[];
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern int C2_HOOK_FASTCALL DRfgetc2(FILE* pFile);
+extern void C2_NORETURN C2_HOOK_FASTCALL PDFatalError(const char* pThe_str);
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern char gData_0058ff10[];
+extern char gData_00657a3c[];
+extern char gFloat_00594db6[];
+extern char gFloat_006586d4[];
+extern char gFloat_006586f4[];
+extern char gFloat_00658724[];
+extern char gString_00658618[];
+extern char gString_00658718[];
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern char gMatchData_0058ff10[];
+extern char gMatchFloat_006586d4[];
+extern char gMatchFloat_006586f4[];
+extern char gMatchFloat_00658724[];
+extern char gMatchString_00658618[];
+extern char gMatchString_00658718[];
+#endif
 // FUNCTION: CARMA2_HW 0x0048f830
 tU32 C2_HOOK_FASTCALL ReadU32(FILE* pF) {
     tU32 raw_long;
@@ -80,12 +124,31 @@ tU32 C2_HOOK_FASTCALL ReadU32(FILE* pF) {
 }
 
 // FUNCTION: CARMA2_HW 0x0048f890
-float C2_HOOK_FASTCALL ReadF32(FILE* pF) {
+float C2_NAKED C2_HOOK_FASTCALL ReadF32(FILE* pF) {
+#ifndef CARPOCALYPSE2_MATCHING
     float f;
 
     PFfread(&f, sizeof(f), 1, pF);
     // FIXME: byteswap for BE
     return f;
+#else
+    __asm {
+            push ecx
+            push ecx
+            push 1
+            mov edx, 4
+            lea ecx, [esp + 8]
+            call PFfread
+            mov eax, dword ptr [esp]
+            mov dword ptr [esp], eax
+            _emit 0xd9
+        _emit 0x44
+        _emit 0x24
+        _emit 0x00
+            pop ecx
+            ret
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x0048f8b0
@@ -173,7 +236,6 @@ tS8 C2_HOOK_FASTCALL MemReadS8(char** pPtr) {
 
 // FUNCTION: CARMA2_HW 0x0048fa60
 void C2_HOOK_FASTCALL MemSkipBytes(char** pPtr, int pBytes_to_skip) {
-
     *pPtr += pBytes_to_skip;
 }
 
@@ -558,7 +620,8 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL EncodeLine2(char* pS) {
 }
 
 // FUNCTION: CARMA2_HW 0x00490840
-void C2_HOOK_FASTCALL EncodeFile(char* pThe_path) {
+void C2_NAKED C2_HOOK_FASTCALL EncodeFile(char* pThe_path) {
+#ifndef CARPOCALYPSE2_MATCHING
     FILE* f;
     FILE* d;
     char line[257];
@@ -639,6 +702,352 @@ void C2_HOOK_FASTCALL EncodeFile(char* pThe_path) {
     PDFileUnlock(pThe_path);
     remove(pThe_path);
     rename(new_file, pThe_path);
+#else
+    __asm {
+            sub esp, 0x214
+            push ebx
+            push ebp
+            push esi
+            mov ebx, ecx
+            push edi
+            mov edi, ebx
+            or ecx, 0xffffffff
+            xor eax, eax
+            repne scasb
+            not ecx
+            dec ecx
+            mov edi, ebx
+            mov edx, ecx
+            or ecx, 0xffffffff
+            repne scasb
+            not ecx
+            sub edi, ecx
+            lea ebp, [esp + 0x124]
+            mov eax, ecx
+            mov esi, edi
+            mov edi, ebp
+            mov dword ptr [esp + 0x1c], ebx
+            shr ecx, 2
+            rep movsd
+            mov ecx, eax
+            and ecx, 3
+            rep movsb
+            mov ecx, dword ptr [gMatchString_00658618]
+            mov dword ptr [esp + edx + 0x121], ecx
+            mov edx, 0x58f9e0
+            mov ecx, ebx
+            call PFfopen
+            mov edi, eax
+            test edi, edi
+            mov dword ptr [esp + 0x10], edi
+            jne L004908b0
+            push ebx
+            push 0x6b
+            call FatalError
+            add esp, 8
+    L004908b0:
+            mov ecx, edi
+            call PFfgetc
+            mov esi, eax
+            mov edx, edi
+            mov ecx, esi
+            call PFungetc
+            cmp dword ptr [gDecode_thing], 0x40
+            jne L004908e2
+            cmp esi, 0x40
+            jne L004908e2
+            mov ecx, edi
+            call PFfclose
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x214
+            ret
+    L004908e2:
+            mov edx, 0x655ab4
+            lea ecx, [esp + 0x124]
+            call PFfopen
+            test eax, eax
+            mov dword ptr [esp + 0x18], eax
+            jne L0049090d
+            lea edx, [esp + 0x124]
+            push edx
+            push 0x6b
+            call FatalError
+            add esp, 8
+    L0049090d:
+            push edi
+            mov edx, 0x100
+            lea ecx, [esp + 0x25]
+            call PFfgets
+            test eax, eax
+            je L00490afa
+            mov al, byte ptr [esp + 0x21]
+            cmp al, 0x40
+            jne L00490b49
+            mov ebx, 1
+            mov dword ptr [esp + 0x14], ebx
+    L00490939:
+            test ebx, ebx
+            je L004909e0
+            lea esi, [esp + ebx + 0x21]
+            or ecx, 0xffffffff
+            mov edi, esi
+            xor eax, eax
+            repne scasb
+            not ecx
+            dec ecx
+            mov edi, ecx
+            mov ecx, offset gLong_key
+            je L00490974
+            lea eax, [esi + edi]
+    L0049095d:
+            mov dl, byte ptr [eax - 1]
+            cmp dl, 0xd
+            je L0049096a
+            cmp dl, 0xa
+            jne L00490974
+    L0049096a:
+            mov byte ptr [eax - 1], 0
+            dec edi
+            dec eax
+            test edi, edi
+            jne L0049095d
+    L00490974:
+            mov eax, edi
+            xor ebp, ebp
+            cdq
+            xor eax, edx
+            sub eax, edx
+            and eax, 0xf
+            xor eax, edx
+            sub eax, edx
+            test edi, edi
+            jle L00490a85
+    L0049098c:
+            cmp ebp, 2
+            jle L004909a2
+            cmp byte ptr [esi - 1], 0x2f
+            jne L004909a2
+            cmp byte ptr [esi - 2], 0x2f
+            jne L004909a2
+            mov ecx, offset gOther_long_key
+    L004909a2:
+            cmp byte ptr [esi], 9
+            jne L004909aa
+            mov byte ptr [esi], 0x9f
+    L004909aa:
+            mov dl, byte ptr [esi]
+            mov bl, byte ptr [ecx + eax]
+            sub dl, 0x20
+            add eax, 7
+            xor bl, dl
+            cdq
+            xor eax, edx
+            and bl, 0x7f
+            sub eax, edx
+            add bl, 0x20
+            and eax, 0xf
+            mov byte ptr [esi], bl
+            xor eax, edx
+            sub eax, edx
+            mov dl, bl
+            cmp dl, 0x9f
+            jne L004909d5
+            mov byte ptr [esi], 9
+    L004909d5:
+            inc ebp
+            inc esi
+            cmp ebp, edi
+            jl L0049098c
+            jmp L00490a81
+    L004909e0:
+            lea edi, [esp + 0x21]
+            or ecx, 0xffffffff
+            xor eax, eax
+            mov ebp, offset gLong_key
+            repne scasb
+            not ecx
+            dec ecx
+            mov esi, ecx
+            mov ecx, eax
+            je L00490a14
+            lea eax, [esp + esi + 0x21]
+    L004909fd:
+            mov dl, byte ptr [eax - 1]
+            cmp dl, 0xd
+            je L00490a0a
+            cmp dl, 0xa
+            jne L00490a14
+    L00490a0a:
+            mov byte ptr [eax - 1], 0
+            dec esi
+            dec eax
+            test esi, esi
+            jne L004909fd
+    L00490a14:
+            mov eax, esi
+            xor edi, edi
+            cdq
+            xor eax, edx
+            sub eax, edx
+            and eax, 0xf
+            xor eax, edx
+            sub eax, edx
+            test esi, esi
+            jle L00490a85
+    L00490a28:
+            cmp ecx, 2
+            jne L00490a32
+            mov ebp, offset gOther_long_key
+    L00490a32:
+            mov dl, byte ptr [esp + edi + 0x21]
+            cmp dl, 0x2f
+            jne L00490a3e
+            inc ecx
+            jmp L00490a40
+    L00490a3e:
+            xor ecx, ecx
+    L00490a40:
+            cmp dl, 9
+            jne L00490a4a
+            mov byte ptr [esp + edi + 0x21], 0x9f
+    L00490a4a:
+            mov dl, byte ptr [esp + edi + 0x21]
+            mov bl, byte ptr [ebp + eax]
+            sub dl, 0x20
+            add eax, 7
+            xor bl, dl
+            cdq
+            xor eax, edx
+            and bl, 0x7f
+            sub eax, edx
+            add bl, 0x20
+            and eax, 0xf
+            mov byte ptr [esp + edi + 0x21], bl
+            xor eax, edx
+            sub eax, edx
+            mov dl, bl
+            cmp dl, 0x9f
+            jne L00490a7c
+            mov byte ptr [esp + edi + 0x21], 9
+    L00490a7c:
+            inc edi
+            cmp edi, esi
+            jl L00490a28
+    L00490a81:
+            mov ebx, dword ptr [esp + 0x14]
+    L00490a85:
+            mov ebp, dword ptr [esp + 0x18]
+            lea eax, [esp + ebx*2 + 0x20]
+            push ebp
+            push eax
+            mov byte ptr [esp + 0x28], 0x40
+            call fputs
+            add esp, 8
+            or edi, 0xffffffff
+    L00490a9f:
+            mov ecx, dword ptr [esp + 0x10]
+            inc edi
+            call PFfgetc
+            mov esi, eax
+            cmp esi, 0xd
+            je L00490a9f
+            cmp esi, 0xa
+            je L00490a9f
+            cmp edi, 2
+            jle L00490ad0
+            push ebp
+            push 0xd
+            call fputc
+            add esp, 8
+            push ebp
+            push 0xa
+            call fputc
+            add esp, 8
+    L00490ad0:
+            push ebp
+            push 0xd
+            call fputc
+            add esp, 8
+            push ebp
+            push 0xa
+            call fputc
+            add esp, 8
+            cmp esi, -1
+            je L00490af6
+            mov edx, dword ptr [esp + 0x10]
+            mov ecx, esi
+            call PFungetc
+    L00490af6:
+            mov edi, dword ptr [esp + 0x10]
+    L00490afa:
+            mov ecx, edi
+            call PFfeof
+            test eax, eax
+            je L0049090d
+            mov ecx, edi
+            call PFfclose
+            mov ecx, dword ptr [esp + 0x18]
+            call PFfclose
+            mov esi, dword ptr [esp + 0x1c]
+            mov ecx, esi
+            call PDFileUnlock
+            push esi
+            call remove
+            add esp, 4
+            lea ecx, [esp + 0x124]
+            push esi
+            push ecx
+            call rename
+            add esp, 8
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x214
+            ret
+    L00490b49:
+            xor ebx, ebx
+            mov dword ptr [esp + 0x14], ebx
+    L00490b4f:
+            cmp al, 0x20
+            je L00490b5b
+            cmp al, 9
+            jne L00490939
+    L00490b5b:
+            lea edi, [esp + 0x21]
+            or ecx, 0xffffffff
+            xor eax, eax
+            repne scasb
+            not ecx
+            dec ecx
+            lea eax, [esp + 0x22]
+            push ecx
+            lea ecx, [esp + 0x25]
+            push eax
+            push ecx
+            call memmove
+            mov al, byte ptr [esp + 0x2d]
+            add esp, 0xc
+            jmp L00490b4f
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x00490ec0
@@ -664,7 +1073,8 @@ void C2_HOOK_FASTCALL SkipLines(FILE* pF) {
 }
 
 // FUNCTION: CARMA2_HW 0x00490f30
-char * C2_HOOK_FASTCALL GetALineWithNoPossibleService(FILE* pF, char* pS) {
+C2_NAKED char * C2_HOOK_FASTCALL GetALineWithNoPossibleService(FILE* pF, char* pS) {
+#ifndef CARPOCALYPSE2_MATCHING
     char* result;
     size_t len;
     char s[256];
@@ -733,12 +1143,181 @@ char * C2_HOOK_FASTCALL GetALineWithNoPossibleService(FILE* pF, char* pS) {
         pS[0] = '\0';
     }
     return result;
-
+#else
+    __asm {
+            sub esp, 0x104
+            push ebp
+            push esi
+            mov dword ptr [esp + 8], edx
+            mov esi, ecx
+            push edi
+            push esi
+            mov edx, 0x100
+            lea ecx, [esp + 0x14]
+            call PFfgets
+            mov ebp, eax
+            test ebp, ebp
+            je L0049106e
+            mov edi, 1
+    L00490f5d:
+            mov al, byte ptr [ebp]
+            cmp al, 0x20
+            je L00490f68
+            cmp al, 9
+            jne L00490f6b
+    L00490f68:
+            inc ebp
+            jmp L00490f5d
+    L00490f6b:
+            mov ecx, esi
+            call PFfgetc
+            cmp eax, 0xd
+            je L00490f6b
+            cmp eax, 0xa
+            je L00490f6b
+            cmp eax, -1
+            je L00490f8a
+            mov edx, esi
+            mov ecx, eax
+            call PFungetc
+    L00490f8a:
+            _emit 0x39
+        _emit 0x3d
+        _emit 0x5c
+        _emit 0x3c
+        _emit 0x67
+        _emit 0x00
+            jle L00490fa7
+            xor eax, eax
+            push 0x107
+            mov al, byte ptr [ebp]
+            push eax
+            call _isctype
+            add esp, 8
+            jmp L00490fbb
+    L00490fa7:
+            _emit 0x8b
+        _emit 0x15
+        _emit 0x50
+        _emit 0x3a
+        _emit 0x67
+        _emit 0x00
+            xor ecx, ecx
+            mov cl, byte ptr [ebp]
+            mov ax, word ptr [edx + ecx*2]
+            and eax, 0x107
+    L00490fbb:
+            test eax, eax
+            jne L0049100f
+            mov al, byte ptr [ebp]
+            cmp al, 0x2a
+            je L0049100f
+            cmp al, 0x2d
+            je L0049100f
+            cmp al, 0x2b
+            je L0049100f
+            cmp al, 0x2e
+            je L0049100f
+            cmp al, 0x21
+            je L0049100f
+            cmp al, 0x26
+            je L0049100f
+            cmp al, 0x7d
+            je L0049100f
+            cmp al, 0x7b
+            je L0049100f
+            cmp al, 0x7e
+            je L0049100f
+            cmp al, 0x28
+            je L0049100f
+            cmp al, 0x27
+            je L0049100f
+            cmp al, 0x22
+            je L0049100f
+            cmp al, 0x80
+            jae L0049100f
+            push esi
+            mov edx, 0x100
+            lea ecx, [esp + 0x14]
+            call PFfgets
+            mov ebp, eax
+            test ebp, ebp
+            jne L00490f5d
+    L0049100f:
+            test ebp, ebp
+            je L0049106e
+            mov edi, ebp
+            or ecx, 0xffffffff
+            xor eax, eax
+            repne scasb
+            not ecx
+            dec ecx
+            je L00491028
+            cmp byte ptr [ecx + ebp - 1], 0xa
+            je L0049102f
+    L00491028:
+            cmp byte ptr [ecx + ebp - 1], 0xd
+            jne L00491035
+    L0049102f:
+            mov byte ptr [ecx + ebp - 1], 0
+            dec ecx
+    L00491035:
+            test ecx, ecx
+            je L00491040
+            cmp byte ptr [ecx + ebp - 1], 0xa
+            je L00491047
+    L00491040:
+            cmp byte ptr [ecx + ebp - 1], 0xd
+            jne L0049104d
+    L00491047:
+            mov byte ptr [ecx + ebp - 1], 0
+            dec ecx
+    L0049104d:
+            mov edi, dword ptr [esp + 0xc]
+            inc ecx
+            mov eax, ecx
+            mov esi, ebp
+            shr ecx, 2
+            rep movsd
+            mov ecx, eax
+            mov eax, ebp
+            and ecx, 3
+            rep movsb
+            pop edi
+            pop esi
+            pop ebp
+            add esp, 0x104
+            ret
+    L0049106e:
+            mov ecx, dword ptr [esp + 0xc]
+            pop edi
+            mov eax, ebp
+            pop esi
+            mov byte ptr [ecx], 0
+            pop ebp
+            add esp, 0x104
+            ret
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x00491090
 char * C2_HOOK_FASTCALL GetALineAndDontArgue(FILE* pF, char* pS) {
-
     PossibleService();
     return GetALineWithNoPossibleService(pF, pS);
 }
@@ -845,19 +1424,18 @@ C2_MATCHING_INLINE FILE* OldDRfopen(const char* pFilename, const char* pMode) {
 
 // FUNCTION: CARMA2_HW 0x004910b0
 void C2_HOOK_FASTCALL AllowOpenToFail(void) {
-
     gAllow_open_to_fail = 1;
 }
 
 // FUNCTION: CARMA2_HW 0x004910c0
 void C2_HOOK_FASTCALL DoNotAllowOpenToFail(void) {
-
 }
 
 // GetCDPathFromPathsTxtFile
 
 // FUNCTION: CARMA2_HW 0x00491170
-FILE* C2_HOOK_FASTCALL DRfopen(const char* pFilename, const char* pMode) {
+C2_NAKED FILE* C2_HOOK_FASTCALL DRfopen(const char* pFilename, const char* pMode) {
+#ifndef CARPOCALYPSE2_MATCHING
     FILE *result;
 
     result = OldDRfopen(pFilename, pMode);
@@ -878,16 +1456,882 @@ FILE* C2_HOOK_FASTCALL DRfopen(const char* pFilename, const char* pMode) {
         PDFatalError(buffer);
     }
     return result;
+#else
+    __asm {
+            sub esp, 0x560
+            push ebx
+            push ebp
+            push esi
+            mov ebp, ecx
+            push edi
+            mov dword ptr [esp + 0x1c], edx
+            mov dword ptr [esp + 0x18], ebp
+            call PFfopen
+            xor ebx, ebx
+            mov dword ptr [esp + 0x10], eax
+            cmp eax, ebx
+            jne L004914f5
+            cmp dword ptr [gCD_fully_installed], ebx
+            je L004911a6
+            xor esi, esi
+            jmp L0049186a
+    L004911a6:
+            cmp dword ptr [g_source_exists], 1
+            jne L004913c7
+            _emit 0xa1
+        _emit 0x0c
+        _emit 0xff
+        _emit 0x58
+        _emit 0x00
+            mov cl, byte ptr [gMatchData_0058ff10]
+            mov edx, dword ptr [gDir_separator]
+            mov byte ptr [esp + 0x124], cl
+            mov dword ptr [esp + 0x120], eax
+            or ecx, 0xffffffff
+            mov edi, edx
+            xor eax, eax
+            repne scasb
+            not ecx
+            sub edi, ecx
+            lea ebp, [esp + 0x120]
+            mov esi, edi
+            mov edi, ebp
+            mov ebp, ecx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, ebp
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, ebp
+            lea ebp, [esp + 0x120]
+            and ecx, 3
+            rep movsb
+            or ecx, 0xffffffff
+            mov edi, 0x657a40
+            repne scasb
+            not ecx
+            sub edi, ecx
+            mov byte ptr [esp + 0x220], bl
+            mov esi, edi
+            mov edi, ebp
+            mov ebp, ecx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, ebp
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, ebp
+            lea ebp, [esp + 0x220]
+            and ecx, 3
+            rep movsb
+            mov edi, offset gApplication_path
+            or ecx, 0xffffffff
+            repne scasb
+            not ecx
+            sub edi, ecx
+            mov eax, ecx
+            mov esi, edi
+            mov edi, ebp
+            lea ebp, [esp + 0x220]
+            shr ecx, 2
+            rep movsd
+            mov ecx, eax
+            xor eax, eax
+            and ecx, 3
+            rep movsb
+            mov edi, edx
+            or ecx, 0xffffffff
+            repne scasb
+            not ecx
+            sub edi, ecx
+            mov esi, edi
+            mov edx, ecx
+            mov edi, ebp
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, edx
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, edx
+            lea edx, [esp + 0x220]
+            and ecx, 3
+            rep movsb
+            mov edi, 0x595cfc
+            or ecx, 0xffffffff
+            repne scasb
+            not ecx
+            sub edi, ecx
+            mov esi, edi
+            mov ebp, ecx
+            mov edi, edx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, ebp
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, ebp
+            and ecx, 3
+            rep movsb
+            lea ecx, [esp + 0x220]
+            call PDCheckDriveExists
+            test eax, eax
+            jne L004912d7
+            mov dword ptr [g_source_exists], ebx
+            xor esi, esi
+            jmp L0049186a
+    L004912d7:
+            mov edx, 0x58f9e0
+            lea ecx, [esp + 0x220]
+            call PFfopen
+            mov ebp, eax
+            cmp ebp, ebx
+            jne L004912fb
+            mov dword ptr [g_source_exists], ebx
+            xor esi, esi
+            jmp L0049186a
+    L004912fb:
+            mov byte ptr [esp + 0x20], bl
+            call PossibleService
+            lea edx, [esp + 0x20]
+            mov ecx, ebp
+            call GetALineWithNoPossibleService
+            lea edi, [esp + 0x20]
+            or ecx, 0xffffffff
+            xor eax, eax
+            repne scasb
+            not ecx
+            dec ecx
+            movsx eax, byte ptr [esp + ecx + 0x1f]
+            mov ecx, dword ptr [gDir_separator]
+            push eax
+            push ecx
+            call strchr
+            add esp, 8
+            test eax, eax
+            jne L00491363
+            mov edi, dword ptr [gDir_separator]
+            or ecx, 0xffffffff
+            repne scasb
+            not ecx
+            sub edi, ecx
+            lea edx, [esp + 0x20]
+            mov esi, edi
+            mov edi, edx
+            mov edx, ecx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, edx
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, edx
+            and ecx, 3
+            rep movsb
+    L00491363:
+            lea edi, [esp + 0x120]
+            or ecx, 0xffffffff
+            xor eax, eax
+            lea edx, [esp + 0x20]
+            repne scasb
+            not ecx
+            sub edi, ecx
+            mov esi, edi
+            mov edi, edx
+            mov edx, ecx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, edx
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, edx
+            and ecx, 3
+            rep movsb
+            mov ecx, ebp
+            call PFfclose
+            lea ecx, [esp + 0x20]
+            call PDCheckDriveExists
+            test eax, eax
+            jne L004913c1
+            mov ecx, offset gMatchFloat_00658724
+            call PDFatalError
+            cmp dword ptr [gCD_fully_installed], ebx
+            je L004913c7
+            mov dword ptr [g_source_exists], ebx
+            jmp L004913c7
+    L004913c1:
+            inc dword ptr [g_source_exists]
+    L004913c7:
+            cmp dword ptr [g_source_exists], ebx
+            je L00491866
+            mov eax, dword ptr [esp + 0x18]
+            push 0x58ff0c
+            push eax
+            call strstr
+            mov ebp, eax
+            add esp, 8
+            cmp ebp, ebx
+            jne L004913f2
+            xor esi, esi
+            jmp L0049186a
+    L004913f2:
+            lea ecx, [esp + 0x10]
+            mov dword ptr [esp + 0x14], 0xff
+            push ecx
+            push 0xf003f
+            push ebx
+            push 0x6586b8
+            push 0x80000002
+            _emit 0xff
+        _emit 0x15
+        _emit 0x08
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            test eax, eax
+            jne L0049185b
+            mov ecx, dword ptr [esp + 0x10]
+            lea edx, [esp + 0x14]
+            lea eax, [esp + 0x20]
+            push edx
+            push eax
+            push ebx
+            push ebx
+            push 0x6586a8
+            push ecx
+            _emit 0xff
+        _emit 0x15
+        _emit 0x04
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            cmp eax, ebx
+            jne L0049196a
+            mov edx, dword ptr [esp + 0x10]
+            push edx
+            _emit 0xff
+        _emit 0x15
+        _emit 0x00
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            lea edi, [esp + 0x20]
+            or ecx, 0xffffffff
+            xor eax, eax
+            mov edx, dword ptr [gDir_separator]
+            repne scasb
+            not ecx
+            dec ecx
+            movsx ecx, byte ptr [esp + ecx + 0x1f]
+            push ecx
+            push edx
+            call strchr
+            add esp, 8
+            test eax, eax
+            jne L004914a0
+            mov edi, dword ptr [gDir_separator]
+            or ecx, 0xffffffff
+            repne scasb
+            not ecx
+            sub edi, ecx
+            lea edx, [esp + 0x20]
+            mov esi, edi
+            mov edi, edx
+            mov edx, ecx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, edx
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, edx
+            and ecx, 3
+            rep movsb
+    L004914a0:
+            mov edi, ebp
+            or ecx, 0xffffffff
+            xor eax, eax
+            lea edx, [esp + 0x20]
+            repne scasb
+            not ecx
+            sub edi, ecx
+            mov esi, edi
+            mov ebp, ecx
+            mov edi, edx
+            or ecx, 0xffffffff
+            repne scasb
+            mov ecx, ebp
+            dec edi
+            shr ecx, 2
+            rep movsd
+            mov ecx, ebp
+            and ecx, 3
+            rep movsb
+            lea ecx, [esp + 0x20]
+            call PDCheckDriveExists
+            test eax, eax
+            jne L004914df
+            xor esi, esi
+            jmp L0049186a
+    L004914df:
+            mov edx, dword ptr [esp + 0x1c]
+            lea ecx, [esp + 0x20]
+            call PFfopen
+            mov dword ptr [esp + 0x10], eax
+            jmp L00491866
+    L004914f5:
+            mov edi, ebp
+            or ecx, 0xffffffff
+            xor eax, eax
+            repne scasb
+            mov eax, dword ptr [gDecode_thing]
+            not ecx
+            dec ecx
+            cmp eax, ebx
+            mov edi, ecx
+            mov dword ptr [esp + 0x14], edi
+            je L00491866
+            mov esi, 0x594db8
+            lea eax, [edi + ebp - 4]
+    L0049151d:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491541
+            cmp dl, bl
+            je L0049153d
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491541
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L0049151d
+    L0049153d:
+            xor eax, eax
+            jmp L00491546
+    L00491541:
+            sbb eax, eax
+            sbb eax, -1
+    L00491546:
+            cmp eax, ebx
+            jne L00491866
+            mov edx, dword ptr [esp + 0x18]
+            mov esi, 0x658698
+            lea ebp, [edi + edx - 0xc]
+            mov eax, ebp
+    L0049155d:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491581
+            cmp dl, bl
+            je L0049157d
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491581
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L0049155d
+    L0049157d:
+            xor eax, eax
+            jmp L00491586
+    L00491581:
+            sbb eax, eax
+            sbb eax, -1
+    L00491586:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658688
+            mov eax, ebp
+    L00491595:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L004915b9
+            cmp dl, bl
+            je L004915b5
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L004915b9
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L00491595
+    L004915b5:
+            xor eax, eax
+            jmp L004915be
+    L004915b9:
+            sbb eax, eax
+            sbb eax, -1
+    L004915be:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658678
+            mov eax, ebp
+    L004915cd:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L004915f1
+            cmp dl, bl
+            je L004915ed
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L004915f1
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L004915cd
+    L004915ed:
+            xor eax, eax
+            jmp L004915f6
+    L004915f1:
+            sbb eax, eax
+            sbb eax, -1
+    L004915f6:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658668
+            mov eax, ebp
+    L00491605:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491629
+            cmp dl, bl
+            je L00491625
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491629
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L00491605
+    L00491625:
+            xor eax, eax
+            jmp L0049162e
+    L00491629:
+            sbb eax, eax
+            sbb eax, -1
+    L0049162e:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658658
+            mov eax, ebp
+    L0049163d:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491661
+            cmp dl, bl
+            je L0049165d
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491661
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L0049163d
+    L0049165d:
+            xor eax, eax
+            jmp L00491666
+    L00491661:
+            sbb eax, eax
+            sbb eax, -1
+    L00491666:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658648
+            mov eax, ebp
+    L00491675:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491699
+            cmp dl, bl
+            je L00491695
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491699
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L00491675
+    L00491695:
+            xor eax, eax
+            jmp L0049169e
+    L00491699:
+            sbb eax, eax
+            sbb eax, -1
+    L0049169e:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658638
+            mov eax, ebp
+    L004916ad:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L004916d1
+            cmp dl, bl
+            je L004916cd
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L004916d1
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L004916ad
+    L004916cd:
+            xor eax, eax
+            jmp L004916d6
+    L004916d1:
+            sbb eax, eax
+            sbb eax, -1
+    L004916d6:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x658628
+            mov eax, ebp
+    L004916e5:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491709
+            cmp dl, bl
+            je L00491705
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491709
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L004916e5
+    L00491705:
+            xor eax, eax
+            jmp L0049170e
+    L00491709:
+            sbb eax, eax
+            sbb eax, -1
+    L0049170e:
+            cmp eax, ebx
+            je L00491866
+            mov edx, dword ptr [esp + 0x18]
+            mov esi, 0x658108
+            lea edi, [edi + edx - 0xb]
+            mov eax, edi
+    L00491725:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491749
+            cmp dl, bl
+            je L00491745
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491749
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L00491725
+    L00491745:
+            xor eax, eax
+            jmp L0049174e
+    L00491749:
+            sbb eax, eax
+            sbb eax, -1
+    L0049174e:
+            cmp eax, ebx
+            je L00491866
+            mov esi, 0x655ac8
+            mov eax, ebp
+    L0049175d:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L00491781
+            cmp dl, bl
+            je L0049177d
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L00491781
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L0049175d
+    L0049177d:
+            xor eax, eax
+            jmp L00491786
+    L00491781:
+            sbb eax, eax
+            sbb eax, -1
+    L00491786:
+            cmp eax, ebx
+            je L00491866
+            mov edx, dword ptr [esp + 0x18]
+            mov ebp, dword ptr [esp + 0x14]
+            mov esi, 0x65861c
+            lea eax, [ebp + edx - 0xa]
+    L0049179f:
+            mov cl, byte ptr [eax]
+            mov dl, cl
+            cmp cl, byte ptr [esi]
+            jne L004917c3
+            cmp dl, bl
+            je L004917bf
+            mov cl, byte ptr [eax + 1]
+            mov dl, cl
+            cmp cl, byte ptr [esi + 1]
+            jne L004917c3
+            add eax, 2
+            add esi, 2
+            cmp dl, bl
+            jne L0049179f
+    L004917bf:
+            xor eax, eax
+            jmp L004917c8
+    L004917c3:
+            sbb eax, eax
+            sbb eax, -1
+    L004917c8:
+            cmp eax, ebx
+            je L00491866
+            mov edx, dword ptr [esp + 0x18]
+            mov esi, 0x595cfc
+            lea eax, [ebp + edx - 9]
+    L004917dd:
+            mov dl, byte ptr [eax]
+            mov cl, dl
+            cmp dl, byte ptr [esi]
+            jne L00491801
+            cmp cl, bl
+            je L004917fd
+            mov dl, byte ptr [eax + 1]
+            mov cl, dl
+            cmp dl, byte ptr [esi + 1]
+            jne L00491801
+            add eax, 2
+            add esi, 2
+            cmp cl, bl
+            jne L004917dd
+    L004917fd:
+            xor eax, eax
+            jmp L00491806
+    L00491801:
+            sbb eax, eax
+            sbb eax, -1
+    L00491806:
+            cmp eax, ebx
+            je L00491866
+            mov esi, offset gMatchString_00658718
+            mov eax, edi
+    L00491811:
+            mov dl, byte ptr [eax]
+            mov cl, dl
+            cmp dl, byte ptr [esi]
+            jne L00491835
+            cmp cl, bl
+            je L00491831
+            mov dl, byte ptr [eax + 1]
+            mov cl, dl
+            cmp dl, byte ptr [esi + 1]
+            jne L00491835
+            add eax, 2
+            add esi, 2
+            cmp cl, bl
+            jne L00491811
+    L00491831:
+            xor eax, eax
+            jmp L0049183a
+    L00491835:
+            sbb eax, eax
+            sbb eax, -1
+    L0049183a:
+            cmp eax, ebx
+            je L00491866
+            mov esi, dword ptr [esp + 0x10]
+            mov ecx, esi
+            call DRfgetc2
+            movsx ecx, al
+            cmp ecx, dword ptr [gDecode_thing]
+            je L0049185f
+            mov ecx, esi
+            call PFfclose
+    L0049185b:
+            xor esi, esi
+            jmp L0049186a
+    L0049185f:
+            mov edx, esi
+            call PFungetc
+    L00491866:
+            mov esi, dword ptr [esp + 0x10]
+    L0049186a:
+            cmp esi, ebx
+            jne L0049195d
+            cmp dword ptr [gAllow_open_to_fail], ebx
+            jne L0049195d
+            lea eax, [esp + 0x10]
+            mov dword ptr [esp + 0x14], 0xff
+            push eax
+            push 0xf003f
+            push ebx
+            push 0x6586b8
+            push 0x80000002
+            _emit 0xff
+        _emit 0x15
+        _emit 0x08
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            test eax, eax
+            jne L00491932
+            mov eax, dword ptr [esp + 0x10]
+            lea ecx, [esp + 0x14]
+            lea edx, [esp + 0x320]
+            push ecx
+            push edx
+            push ebx
+            push ebx
+            push 0x6586a8
+            push eax
+            _emit 0xff
+        _emit 0x15
+        _emit 0x04
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            cmp eax, ebx
+            jne L004918d9
+            mov ecx, dword ptr [esp + 0x10]
+            push ecx
+            _emit 0xff
+        _emit 0x15
+        _emit 0x00
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            jmp L00491902
+    L004918d9:
+            mov edx, dword ptr [esp + 0x14]
+            push ebx
+            lea ecx, [esp + 0x124]
+            push edx
+            push ecx
+            push ebx
+            push eax
+            push ebx
+            push 0x1000
+            _emit 0xff
+        _emit 0x15
+        _emit 0x7c
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            mov edx, dword ptr [esp + 0x10]
+            push edx
+            _emit 0xff
+        _emit 0x15
+        _emit 0x00
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            jmp L00491932
+    L00491902:
+            lea ecx, [esp + 0x320]
+            call PDCheckDriveExists
+            test eax, eax
+            jne L00491932
+            cmp dword ptr [gMisc_strings], ebx
+            je L00491928
+            mov ecx, 0xf3
+            call GetMiscString
+            mov ecx, eax
+            jmp L0049192d
+    L00491928:
+            mov ecx, offset gMatchFloat_006586f4
+    L0049192d:
+            call PDFatalError
+    L00491932:
+            mov eax, dword ptr [esp + 0x1c]
+            mov ecx, dword ptr [esp + 0x18]
+            push eax
+            push ecx
+            lea edx, [esp + 0x428]
+            push offset gMatchFloat_006586d4
+            push edx
+            call sprintf
+            add esp, 0x10
+            lea ecx, [esp + 0x420]
+            call PDFatalError
+    L0049195d:
+            mov eax, esi
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x560
+            ret
+    L0049196a:
+            mov ecx, dword ptr [esp + 0x14]
+            push ebx
+            lea edx, [esp + 0x124]
+            push ecx
+            push edx
+            push ebx
+            push eax
+            push ebx
+            push 0x1000
+            _emit 0xff
+        _emit 0x15
+        _emit 0x7c
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            mov eax, dword ptr [esp + 0x10]
+            push eax
+            _emit 0xff
+        _emit 0x15
+        _emit 0x00
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            xor esi, esi
+            jmp L0049186a
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x0044bb80
 void C2_HOOK_FASTCALL UnlockInterfaceStuff(void) {
-
 }
 
 // FUNCTION: CARMA2_HW 0x0044bb90
 void C2_HOOK_FASTCALL DisposePhysicsObject(tPhysics_object* pObject) {
-
     if (pObject != NULL) {
         PHILRemoveObject(pObject);
         if (pObject->shape != (tPhysics_shape *)0x0) {
@@ -1027,7 +2471,6 @@ void C2_HOOK_FASTCALL DisposeCar(tCar_spec* pCar_spec, int pOwner) {
 
 // FUNCTION: CARMA2_HW 0x0044bf70
 void C2_HOOK_FASTCALL DisposeRaceInfo(tRace_info* pRace_info) {
-
     // empty
 }
 
@@ -1059,7 +2502,6 @@ void C2_HOOK_FASTCALL DisposeOpponentsCars(tRace_info* pRace_info) {
 
 // FUNCTION: CARMA2_HW 0x0044c070
 void C2_HOOK_FASTCALL DisposeRace(void) {
-
     RemoveTail();
     PossibleService();
     CleanUpSmashStuff();
@@ -1145,7 +2587,6 @@ void C2_HOOK_FASTCALL FUN_0044bf20(void* pOwner) {
 
 // FUNCTION: CARMA2_HW 0x0044bf40
 void C2_HOOK_FASTCALL FUN_0044bf40(void) {
-
 }
 
 // FUNCTION: CARMA2_HW 0x0044bf80
@@ -1154,7 +2595,6 @@ void C2_HOOK_FASTCALL LoadingNoOp(void) {
 
 // FUNCTION: CARMA2_HW 0x0044bf90
 void C2_HOOK_FASTCALL LoadingFreePixelmap(br_pixelmap* pMap) {
-
     BrPixelmapFree(pMap);
 }
 

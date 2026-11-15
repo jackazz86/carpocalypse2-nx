@@ -82,6 +82,91 @@ int gNumber_of_hosts;
 // GLOBAL: CARMA2_HW 0x006ac574
 tPD_net_game_info* gJoinable_games;
 
+#ifdef CARPOCALYPSE2_MATCHING
+extern tNet_message* C2_HOOK_FASTCALL NetAllocateMessage(int pSize);
+extern int C2_HOOK_FASTCALL NetDisposeMessage(tNet_game_details* pDetails, tNet_message* pMessage);
+extern tU32 C2_HOOK_FASTCALL PDGetTotalTime(void);
+extern void C2_HOOK_CDECL dr_dprintf();
+extern tNet_mode gNet_mode;
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern char gData_006619b4[];
+extern char gData_00661b48[];
+extern char gData_00661ca0[];
+extern char gData_00661d08[];
+extern char gData_006ac580[];
+extern char gFloat_006619c8[];
+extern char gFloat_006619f0[];
+extern char gFloat_00661a04[];
+extern char gFloat_00661a34[];
+extern char gFloat_00661a74[];
+extern char gFloat_00661a9c[];
+extern char gFloat_00661ac8[];
+extern char gFloat_00661b08[];
+extern char gFloat_00661b30[];
+extern char gFloat_00661b60[];
+extern char gFloat_00661be4[];
+extern char gFloat_00661c0c[];
+extern char gFloat_00661c50[];
+extern char gFloat_00661c8c[];
+extern char gFloat_00661cc0[];
+extern char gFloat_00661ce4[];
+extern char gFloat_00661d28[];
+extern char gFloat_00661d44[];
+extern char gFloat_00661d74[];
+extern char gFloat_00661dac[];
+extern char gFloat_00661de0[];
+extern char gFloat_00661e1c[];
+extern char gFloat_00661e50[];
+extern char gFloat_00661fec[];
+extern char gFloat_0066202c[];
+extern char gFloat_00662070[];
+extern char gString_006619b8[];
+extern char gString_00661a2c[];
+extern char gString_00661b4c[];
+extern char gString_00661b54[];
+extern char gString_00661e3c[];
+extern char gString_00661e48[];
+#endif
+#ifdef CARPOCALYPSE2_MATCHING
+extern char gMatchData_006619b4[];
+extern char gMatchData_00661b48[];
+extern char gMatchData_00661ca0[];
+extern char gMatchData_00661d08[];
+extern char gMatchData_006ac580[];
+extern char gMatchFloat_006619c8[];
+extern char gMatchFloat_006619f0[];
+extern char gMatchFloat_00661a04[];
+extern char gMatchFloat_00661a34[];
+extern char gMatchFloat_00661a74[];
+extern char gMatchFloat_00661a9c[];
+extern char gMatchFloat_00661ac8[];
+extern char gMatchFloat_00661b08[];
+extern char gMatchFloat_00661b30[];
+extern char gMatchFloat_00661b60[];
+extern char gMatchFloat_00661be4[];
+extern char gMatchFloat_00661c0c[];
+extern char gMatchFloat_00661c50[];
+extern char gMatchFloat_00661c8c[];
+extern char gMatchFloat_00661cc0[];
+extern char gMatchFloat_00661ce4[];
+extern char gMatchFloat_00661d28[];
+extern char gMatchFloat_00661d44[];
+extern char gMatchFloat_00661d74[];
+extern char gMatchFloat_00661dac[];
+extern char gMatchFloat_00661de0[];
+extern char gMatchFloat_00661e1c[];
+extern char gMatchFloat_00661e50[];
+extern char gMatchFloat_00661fec[];
+extern char gMatchFloat_0066202c[];
+extern char gMatchFloat_00662070[];
+extern char gMatchString_006619b8[];
+extern char gMatchString_00661a2c[];
+extern char gMatchString_00661b4c[];
+extern char gMatchString_00661b54[];
+extern char gMatchString_00661e3c[];
+extern char gMatchString_00661e48[];
+#endif
 // FUNCTION: CARMA2_HW 0x0051a190
 void C2_HOOK_FASTCALL PDNetObtainSystemUserName(char* pName, int pMax_length) {
     char buffer[16];
@@ -100,7 +185,8 @@ void C2_HOOK_FASTCALL PDNetObtainSystemUserName(char* pName, int pMax_length) {
 }
 
 // FUNCTION: CARMA2_HW 0x0051a010
-void C2_HOOK_FASTCALL NetNowIPXLocalTarget2String(char* pString, struct sockaddr* pSock_addr) {
+void C2_NAKED C2_HOOK_FASTCALL NetNowIPXLocalTarget2String(char* pString, struct sockaddr* pSock_addr) {
+#ifndef CARPOCALYPSE2_MATCHING
 
     sprintf(pString,
         "%2.2x%2.2x%2.2x%2.2x:%2.2x%2.2x%2.2x%2.2x%2.2x%2.2x,%2.2x%2.2x",
@@ -116,10 +202,61 @@ void C2_HOOK_FASTCALL NetNowIPXLocalTarget2String(char* pString, struct sockaddr
         pSock_addr->sa_data[9],
         pSock_addr->sa_data[10],
         pSock_addr->sa_data[11]);
+#else
+    __asm {
+            xor eax, eax
+            mov al, byte ptr [edx + 0xd]
+            and eax, 0xff
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 0xc]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 0xb]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 0xa]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 9]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 8]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 7]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 6]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 5]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 4]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 3]
+            push eax
+            xor eax, eax
+            mov al, byte ptr [edx + 2]
+            push eax
+            push offset gMatchFloat_00661a34
+            push ecx
+            call sprintf
+            add esp, 0x38
+            ret
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x00519560
-int C2_HOOK_FASTCALL PDNetInitialise(void) {
+int C2_NAKED C2_HOOK_FASTCALL PDNetInitialise(void) {
+#ifndef CARPOCALYPSE2_MATCHING
     char default_null;
     char s[32];
     static u_long broadcast = 1;
@@ -241,6 +378,380 @@ int C2_HOOK_FASTCALL PDNetInitialise(void) {
         gSpecial_server = 1;
     }
     return 0;
+#else
+    __asm {
+            sub esp, 0x58
+            push ebx
+            push ebp
+            push esi
+            push edi
+            push offset gMatchFloat_00661b60
+            mov dword ptr [esp + 0x20], 0xe
+            mov byte ptr [esp + 0x17], 0
+            call dr_dprintf
+            mov ecx, dword ptr [gPathNetworkIniValid]
+            _emit 0x8b
+        _emit 0x2d
+        _emit 0x54
+        _emit 0x90
+        _emit 0x58
+        _emit 0x00
+            add esp, 4
+            mov ax, 0xfe2f
+            or ebx, 0xffffffff
+            mov word ptr [gIpx_sock_addr], ax
+            test ecx, ecx
+            je L00519616
+            push offset gPathNetworkIni
+            lea eax, [esp + 0x2c]
+            push 0x20
+            lea ecx, [esp + 0x1b]
+            push eax
+            push ecx
+            push offset gMatchString_00661b54
+            push offset gMatchString_00661b4c
+            call ebp
+            test eax, eax
+            je L00519610
+            lea edx, [esp + 0x14]
+            lea eax, [esp + 0x28]
+            push edx
+            push offset gMatchData_00661b48
+            push eax
+            call sscanf
+            add esp, 0xc
+            test eax, eax
+            je L00519610
+            cmp eax, ebx
+            je L00519610
+            mov ecx, dword ptr [esp + 0x14]
+            push ecx
+            push offset gMatchFloat_00661b30
+            call dr_dprintf
+            mov eax, dword ptr [esp + 0x1c]
+            xor ecx, ecx
+            mov dl, al
+            mov cl, ah
+            and edx, 0xff
+            add esp, 8
+            shl edx, 8
+            add edx, ecx
+            mov ax, dx
+            mov word ptr [gIpx_sock_addr], ax
+            jmp L00519616
+    L00519610:
+            mov ax, word ptr [gIpx_sock_addr]
+    L00519616:
+            xor edx, edx
+            xor ecx, ecx
+            mov dword ptr [gLocal_address], edx
+            mov dword ptr [gListen_address], ecx
+            mov dword ptr [gLocal_address+0x4], edx
+            mov dword ptr [gListen_address+0x4], ecx
+            mov dword ptr [gLocal_address+0x8], edx
+            mov dword ptr [gListen_address+0x8], ecx
+            mov dword ptr [gLocal_address+0xc], edx
+            mov dword ptr [gBroadcast_address], edx
+            mov dword ptr [gBroadcast_address+0x4], edx
+            mov esi, 6
+            mov dword ptr [gBroadcast_address+0x8], edx
+            push offset gWSA_data
+            mov dword ptr [gListen_address+0xc], ecx
+            mov dword ptr [gBroadcast_address+0xc], edx
+            push 0x101
+            mov dword ptr [gPtr_local_address], 0x6ac310
+            mov dword ptr [gPtr_listen_address], 0x6ac118
+            mov dword ptr [gPtr_broadcast_address], 0x6ac300
+            mov word ptr [gLocal_address], si
+            mov word ptr [gListen_address], si
+            mov word ptr [gBroadcast_address], si
+            mov word ptr [gLocal_address+0xc], ax
+            mov word ptr [gListen_address+0xc], ax
+            mov word ptr [gBroadcast_address+0xc], ax
+            mov byte ptr [gBroadcast_address+0x6], bl
+            mov byte ptr [gBroadcast_address+0x7], bl
+            mov byte ptr [gBroadcast_address+0x8], bl
+            mov byte ptr [gBroadcast_address+0x9], bl
+            mov byte ptr [gBroadcast_address+0xa], bl
+            mov byte ptr [gBroadcast_address+0xb], bl
+            _emit 0xe8
+        _emit 0xdf
+        _emit 0x47
+        _emit 0x00
+        _emit 0x00
+            cmp eax, ebx
+            jne L005196fa
+            push offset gMatchFloat_00661b08
+            call dr_dprintf
+            add esp, 4
+            mov eax, ebx
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x58
+            ret
+    L005196fa:
+            push 0x3e8
+            push 2
+            push esi
+            call socket
+            cmp eax, ebx
+            mov dword ptr [gSocket], eax
+            jne L00519732
+            call WSAGetLastError
+            push eax
+            push offset gMatchFloat_00661ac8
+            call dr_dprintf
+            add esp, 8
+            call WSACleanup
+            mov eax, ebx
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x58
+            ret
+    L00519732:
+            push 4
+            push offset gMatchData_006619b4
+            push 0x20
+            push 0xffff
+            push eax
+            call setsockopt
+            mov ecx, dword ptr [gSocket]
+            lea eax, [esp + 0x20]
+            push 8
+            push eax
+            push 0x80
+            mov edi, 1
+            push 0xffff
+            push ecx
+            mov dword ptr [esp + 0x34], edi
+            mov dword ptr [esp + 0x38], 0
+            call setsockopt
+            mov edx, dword ptr [gSocket]
+            push offset gMatchData_006619b4
+            push 0x8004667e
+            push edx
+            call ioctlsocket
+            cmp eax, ebx
+            jne L005197bb
+            call WSAGetLastError
+            push eax
+            push offset gMatchFloat_00661a9c
+            call dr_dprintf
+            mov eax, dword ptr [gSocket]
+            add esp, 8
+            push eax
+            call closesocket
+            call WSACleanup
+            mov eax, ebx
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x58
+            ret
+    L005197bb:
+            mov ecx, dword ptr [gSocket]
+            push 0xe
+            push offset gLocal_address
+            push ecx
+            call bind
+            cmp eax, ebx
+            jne L00519800
+            call WSAGetLastError
+            push eax
+            push offset gMatchFloat_00661a74
+            call dr_dprintf
+            mov edx, dword ptr [gSocket]
+            add esp, 8
+            push edx
+            call closesocket
+            call WSACleanup
+            mov eax, ebx
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x58
+            ret
+    L00519800:
+            mov ecx, dword ptr [gSocket]
+            lea eax, [esp + 0x1c]
+            push eax
+            push offset gLocal_address
+            push ecx
+            _emit 0xe8
+        _emit 0x78
+        _emit 0x46
+        _emit 0x00
+        _emit 0x00
+            mov eax, dword ptr [gPtr_local_address]
+            xor edx, edx
+            xor ecx, ecx
+            mov dl, byte ptr [eax + 0xd]
+            mov cl, byte ptr [eax + 0xc]
+            and edx, 0xff
+            push edx
+            push ecx
+            xor edx, edx
+            xor ecx, ecx
+            mov dl, byte ptr [eax + 0xb]
+            mov cl, byte ptr [eax + 0xa]
+            push edx
+            push ecx
+            xor edx, edx
+            xor ecx, ecx
+            mov dl, byte ptr [eax + 9]
+            mov cl, byte ptr [eax + 8]
+            push edx
+            push ecx
+            xor edx, edx
+            xor ecx, ecx
+            mov dl, byte ptr [eax + 7]
+            mov cl, byte ptr [eax + 6]
+            push edx
+            push ecx
+            xor edx, edx
+            xor ecx, ecx
+            mov dl, byte ptr [eax + 5]
+            mov cl, byte ptr [eax + 4]
+            push edx
+            push ecx
+            xor edx, edx
+            xor ecx, ecx
+            mov dl, byte ptr [eax + 3]
+            mov cl, byte ptr [eax + 2]
+            push edx
+            push ecx
+            push offset gMatchFloat_00661a34
+            push offset gLocal_address_text
+            call sprintf
+            mov eax, dword ptr [gPtr_local_address]
+            mov ecx, dword ptr [gPathNetworkIniValid]
+            add esp, 0x38
+            mov edx, dword ptr [eax + 2]
+            mov dword ptr [gNumber_of_networks], edi
+            test ecx, ecx
+            mov dword ptr [gIpx_network_numbers], edx
+            je L005199a1
+    L0051989d:
+            push edi
+            push offset gMatchString_00661b4c
+            lea eax, [esp + 0x50]
+            push offset gMatchString_00661a2c
+            push eax
+            call sprintf
+            add esp, 0x10
+            lea ecx, [esp + 0x28]
+            lea edx, [esp + 0x13]
+            lea eax, [esp + 0x48]
+            push offset gPathNetworkIni
+            push 0x20
+            push ecx
+            push edx
+            push eax
+            push offset gMatchString_00661b4c
+            call ebp
+            test eax, eax
+            je L0051997a
+            lea ecx, [esp + 0x18]
+            lea edx, [esp + 0x28]
+            push ecx
+            push offset gMatchData_00661b48
+            push edx
+            call sscanf
+            add esp, 0xc
+            test eax, eax
+            je L0051997a
+            cmp eax, ebx
+            je L0051997a
+            mov eax, dword ptr [esp + 0x18]
+            push eax
+            push offset gMatchFloat_00661a04
+            call dr_dprintf
+            mov ecx, dword ptr [esp + 0x20]
+            mov eax, dword ptr [gNumber_of_networks]
+            mov edx, ecx
+            mov esi, dword ptr [gPtr_local_address]
+            shr edx, 0x18
+            mov byte ptr [eax*4 + gIpx_network_numbers], dl
+            mov edx, ecx
+            shr edx, 0x10
+            mov byte ptr [eax*4 + gIpx_network_numbers+0x1], dl
+            mov edx, ecx
+            shr edx, 8
+            mov byte ptr [eax*4 + gIpx_network_numbers+0x2], dl
+            mov byte ptr [eax*4 + gIpx_network_numbers+0x3], cl
+            mov dl, byte ptr [eax*4 + gIpx_network_numbers]
+            add esp, 8
+            cmp dl, byte ptr [esi + 2]
+            jne L00519972
+            mov dl, byte ptr [eax*4 + gIpx_network_numbers+0x1]
+            cmp dl, byte ptr [esi + 3]
+            jne L00519972
+            mov dl, byte ptr [eax*4 + gIpx_network_numbers+0x2]
+            cmp dl, byte ptr [esi + 4]
+            jne L00519972
+            cmp cl, byte ptr [esi + 5]
+            je L0051997f
+    L00519972:
+            inc eax
+            mov dword ptr [gNumber_of_networks], eax
+            jmp L0051997f
+    L0051997a:
+            mov eax, dword ptr [gNumber_of_networks]
+    L0051997f:
+            inc edi
+            cmp edi, 0xf
+            jle L0051989d
+            push eax
+            push offset gMatchFloat_006619f0
+            call dr_dprintf
+            mov eax, dword ptr [gPtr_local_address]
+            add esp, 8
+            mov edi, 1
+    L005199a1:
+            mov ecx, dword ptr [eax]
+            push offset gLocal_address_text
+            mov dword ptr [gLocal_address_2], ecx
+            mov edx, dword ptr [eax + 4]
+            mov dword ptr [gLocal_address_2+0x4], edx
+            mov ecx, dword ptr [eax + 8]
+            mov dword ptr [gLocal_address_2+0x8], ecx
+            mov dx, word ptr [eax + 0xc]
+            push offset gMatchFloat_006619c8
+            mov word ptr [gLocal_address_2+0xc], dx
+            call dr_dprintf
+            add esp, 8
+            mov dword ptr [gMsg_header_strlen], 7
+            push offset gMatchString_006619b8
+            push offset gLocal_address_text
+            call strstr
+            add esp, 8
+            test eax, eax
+            je L005199fe
+            mov dword ptr [gSpecial_server], edi
+    L005199fe:
+            pop edi
+            pop esi
+            pop ebp
+            xor eax, eax
+            pop ebx
+            add esp, 0x58
+            ret
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x00519a10
@@ -391,7 +902,8 @@ static __inline int C2_HOOK_FASTCALL ReceiveHostResponses(void) {
 }
 
 // FUNCTION: CARMA2_HW 0x00519ab0
-int C2_HOOK_FASTCALL PDNetGetNextJoinGame(tNet_game_details* pGame, int pIndex) {
+int C2_NAKED C2_HOOK_FASTCALL PDNetGetNextJoinGame(tNet_game_details* pGame, int pIndex) {
+#ifndef CARPOCALYPSE2_MATCHING
     static tU32 next_broadcast_time = 0;
     int i;
     int j;
@@ -428,6 +940,493 @@ int C2_HOOK_FASTCALL PDNetGetNextJoinGame(tNet_game_details* pGame, int pIndex) 
     dr_dprintf("PDNetGetNextJoinGame(): Adding game.");
     memcpy(&pGame->pd_net_info.addr, &gJoinable_games[pIndex].addr, sizeof(pGame->pd_net_info.addr));
     return 1;
+#else
+    __asm {
+            sub esp, 0x12c
+            push ebx
+            push ebp
+            push esi
+            mov esi, edx
+            push edi
+            push esi
+            mov dword ptr [esp + 0x18], ecx
+            push offset gMatchFloat_00661e50
+            mov dword ptr [esp + 0x20], esi
+            call dr_dprintf
+            add esp, 8
+            test esi, esi
+            jne L00519ca6
+            mov esi, dword ptr [gNumber_of_hosts]
+    L00519ae0:
+            xor eax, eax
+            xor ebx, ebx
+            test esi, esi
+            mov dword ptr [esp + 0x10], eax
+            jle L00519b5b
+            xor ebp, ebp
+    L00519aee:
+            call PDGetTotalTime
+            mov ecx, dword ptr [gJoinable_games]
+            mov edx, dword ptr [ecx + ebp + 0x10]
+            add edx, 0x2710
+            cmp eax, edx
+            jbe L00519b49
+            mov esi, dword ptr [gNumber_of_hosts]
+            mov dword ptr [esp + 0x10], 1
+            mov edx, ebx
+            lea eax, [esi - 1]
+            cmp ebx, eax
+            jge L00519b4f
+            mov eax, ebp
+            jmp L00519b28
+    L00519b22:
+            mov ecx, dword ptr [gJoinable_games]
+    L00519b28:
+            lea esi, [ecx + eax + 0x14]
+            lea edi, [ecx + eax]
+            mov ecx, 5
+            inc edx
+            rep movsd
+            mov esi, dword ptr [gNumber_of_hosts]
+            add eax, 0x14
+            lea ecx, [esi - 1]
+            cmp edx, ecx
+            jl L00519b22
+            jmp L00519b4f
+    L00519b49:
+            mov esi, dword ptr [gNumber_of_hosts]
+    L00519b4f:
+            inc ebx
+            add ebp, 0x14
+            cmp ebx, esi
+            jl L00519aee
+            mov eax, dword ptr [esp + 0x10]
+    L00519b5b:
+            test eax, eax
+            je L00519b6e
+            dec esi
+            test eax, eax
+            mov dword ptr [gNumber_of_hosts], esi
+            jne L00519ae0
+    L00519b6e:
+            call PDGetTotalTime
+            cmp eax, dword ptr [gMatchData_006ac580]
+            jbe L00519ca6
+            call PDGetTotalTime
+            add eax, 0xbb8
+            push 1
+            push offset gMatchString_00661e48
+            push offset gMatchString_00661e3c
+            push offset gSend_buffer
+            mov dword ptr [gMatchData_006ac580], eax
+            call sprintf
+            mov eax, dword ptr [gNumber_of_networks]
+            add esp, 0x10
+            xor ebp, ebp
+            xor ebx, ebx
+            test eax, eax
+            jle L00519c95
+            mov esi, offset gIpx_network_numbers
+    L00519bbd:
+            mov eax, dword ptr [gPtr_broadcast_address]
+            mov edx, dword ptr [esi]
+            xor ecx, ecx
+            mov dword ptr [eax + 2], edx
+            mov eax, dword ptr [gPtr_broadcast_address]
+            xor edx, edx
+            mov cl, byte ptr [eax + 0xd]
+            mov dl, byte ptr [eax + 0xc]
+            and ecx, 0xff
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 0xb]
+            mov dl, byte ptr [eax + 0xa]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 9]
+            mov dl, byte ptr [eax + 8]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 7]
+            mov dl, byte ptr [eax + 6]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 5]
+            mov dl, byte ptr [eax + 4]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 3]
+            mov dl, byte ptr [eax + 2]
+            push ecx
+            push edx
+            lea eax, [esp + 0x4c]
+            push offset gMatchFloat_00661a34
+            push eax
+            call sprintf
+            add esp, 0x38
+            lea ecx, [esp + 0x1c]
+            push ecx
+            push offset gMatchFloat_00661e1c
+            call dr_dprintf
+            mov edi, offset gSend_buffer
+            or ecx, 0xffffffff
+            xor eax, eax
+            add esp, 8
+            repne scasb
+            mov edx, dword ptr [gSocket]
+            push 0xe
+            push offset gBroadcast_address
+            push 0
+            not ecx
+            push ecx
+            push offset gSend_buffer
+            push edx
+            call sendto
+            cmp eax, -1
+            jne L00519c84
+            call WSAGetLastError
+            push eax
+            push offset gMatchFloat_00661de0
+            call dr_dprintf
+            add esp, 8
+            mov ebp, 1
+    L00519c84:
+            mov eax, dword ptr [gNumber_of_networks]
+            inc ebx
+            add esi, 4
+            cmp ebx, eax
+            jl L00519bbd
+    L00519c95:
+            test ebp, ebp
+            je L00519ca6
+            push offset gMatchFloat_00661dac
+            call dr_dprintf
+            add esp, 4
+    L00519ca6:
+            mov ecx, dword ptr [gSocket]
+            lea eax, [esp + 0x10]
+            push eax
+            push offset gListen_address
+            push 0
+            push 0x200
+            push offset gReceive_buffer
+            push ecx
+            mov dword ptr [esp + 0x28], 0xe
+            _emit 0xe8
+        _emit 0xf4
+        _emit 0x41
+        _emit 0x00
+        _emit 0x00
+            xor edx, edx
+            cmp eax, -1
+            setne dl
+            mov eax, edx
+            test eax, eax
+            je L00519f83
+    L00519ce2:
+            jle L00519f50
+            mov eax, dword ptr [gPtr_listen_address]
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 0xd]
+            mov dl, byte ptr [eax + 0xc]
+            and ecx, 0xff
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 0xb]
+            mov dl, byte ptr [eax + 0xa]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 9]
+            mov dl, byte ptr [eax + 8]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 7]
+            mov dl, byte ptr [eax + 6]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 5]
+            mov dl, byte ptr [eax + 4]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 3]
+            mov dl, byte ptr [eax + 2]
+            push ecx
+            push edx
+            lea eax, [esp + 0x4c]
+            push offset gMatchFloat_00661a34
+            push eax
+            call sprintf
+            add esp, 0x38
+            lea ecx, [esp + 0x1c]
+            push ecx
+            push offset gReceive_buffer
+            push offset gMatchFloat_00661d74
+            call dr_dprintf
+            mov eax, dword ptr [gPtr_local_address]
+            mov ecx, dword ptr [gPtr_listen_address]
+            add esp, 0xc
+            mov edx, dword ptr [eax + 6]
+            mov esi, dword ptr [ecx + 6]
+            cmp edx, esi
+            jne L00519d8d
+            mov ax, word ptr [eax + 0xa]
+            cmp ax, word ptr [ecx + 0xa]
+            jne L00519d8d
+            push offset gMatchFloat_00661d44
+            jmp L00519f48
+    L00519d8d:
+            mov ecx, dword ptr [gMsg_header_strlen]
+            xor esi, esi
+            push ecx
+            push offset gMatchString_00661e48
+            push offset gReceive_buffer+0x4
+            call strncmp
+            add esp, 0xc
+            test eax, eax
+            jne L00519e04
+            _emit 0x83
+        _emit 0x3d
+        _emit 0x5c
+        _emit 0x3c
+        _emit 0x67
+        _emit 0x00
+        _emit 0x01
+            jle L00519dcf
+            mov edx, dword ptr [gMsg_header_strlen]
+            push 4
+            movsx eax, byte ptr [edx + gReceive_buffer+0x4]
+            push eax
+            call _isctype
+            add esp, 8
+            jmp L00519de7
+    L00519dcf:
+            mov ecx, dword ptr [gMsg_header_strlen]
+            _emit 0xa1
+        _emit 0x50
+        _emit 0x3a
+        _emit 0x67
+        _emit 0x00
+            movsx edx, byte ptr [ecx + gReceive_buffer+0x4]
+            mov al, byte ptr [eax + edx*2]
+            and eax, 4
+    L00519de7:
+            test eax, eax
+            je L00519dfb
+            mov ecx, dword ptr [gMsg_header_strlen]
+            movsx esi, byte ptr [ecx + gReceive_buffer+0x4]
+            sub esi, 0x30
+    L00519dfb:
+            test esi, esi
+            je L00519e04
+            cmp esi, 3
+            jl L00519e09
+    L00519e04:
+            mov esi, 0x3e7
+    L00519e09:
+            cmp esi, 2
+            jne L00519f43
+            push offset gMatchFloat_00661d28
+            call dr_dprintf
+            mov ecx, dword ptr [gNumber_of_hosts]
+            add esp, 4
+            xor ebx, ebx
+            xor esi, esi
+            test ecx, ecx
+            jle L00519e5b
+            mov edx, dword ptr [gPtr_listen_address]
+            mov eax, dword ptr [gJoinable_games]
+            add eax, 0xa
+            mov edi, dword ptr [edx + 6]
+    L00519e3e:
+            cmp dword ptr [eax - 4], edi
+            jne L00519e4c
+            mov bp, word ptr [eax]
+            cmp bp, word ptr [edx + 0xa]
+            je L00519e56
+    L00519e4c:
+            inc esi
+            add eax, 0x14
+            cmp esi, ecx
+            jge L00519e5b
+            jmp L00519e3e
+    L00519e56:
+            mov ebx, 1
+    L00519e5b:
+            test ebx, ebx
+            je L00519e80
+            push offset gMatchData_00661d08
+            call dr_dprintf
+            add esp, 4
+            call PDGetTotalTime
+            mov edx, dword ptr [gJoinable_games]
+            lea ecx, [esi + esi*4]
+            mov dword ptr [edx + ecx*4 + 0x10], eax
+            jmp L00519eed
+    L00519e80:
+            push ecx
+            push offset gMatchFloat_00661ce4
+            call dr_dprintf
+            mov eax, dword ptr [gNumber_of_hosts]
+            mov ecx, dword ptr [gJoinable_games]
+            add esp, 8
+            lea eax, [eax + eax*4]
+            lea edx, [ecx + eax*4]
+            mov eax, dword ptr [gPtr_listen_address]
+            mov ecx, dword ptr [eax]
+            mov dword ptr [edx], ecx
+            mov ecx, dword ptr [eax + 4]
+            mov dword ptr [edx + 4], ecx
+            mov ecx, dword ptr [eax + 8]
+            mov dword ptr [edx + 8], ecx
+            mov ax, word ptr [eax + 0xc]
+            mov word ptr [edx + 0xc], ax
+            call PDGetTotalTime
+            mov ecx, dword ptr [gNumber_of_hosts]
+            mov edx, dword ptr [gJoinable_games]
+            lea ecx, [ecx + ecx*4]
+            mov dword ptr [edx + ecx*4 + 0x10], eax
+            mov eax, dword ptr [gNumber_of_hosts]
+            inc eax
+            push eax
+            push offset gMatchFloat_00661cc0
+            mov dword ptr [gNumber_of_hosts], eax
+            call dr_dprintf
+            add esp, 8
+    L00519eed:
+            mov eax, dword ptr [gNumber_of_hosts]
+            test eax, eax
+            je L00519f50
+            push offset gMatchData_00661ca0
+            call dr_dprintf
+            mov eax, dword ptr [gNumber_of_hosts]
+            add esp, 4
+            xor esi, esi
+            test eax, eax
+            jle L00519f50
+            xor edi, edi
+    L00519f10:
+            mov eax, dword ptr [gJoinable_games]
+            lea ecx, [esp + 0x3c]
+            lea edx, [eax + edi]
+            call NetNowIPXLocalTarget2String
+            lea ecx, [esp + 0x3c]
+            push ecx
+            push esi
+            push offset gMatchFloat_00661c8c
+            call dr_dprintf
+            mov eax, dword ptr [gNumber_of_hosts]
+            add esp, 0xc
+            inc esi
+            add edi, 0x14
+            cmp esi, eax
+            jl L00519f10
+            jmp L00519f50
+    L00519f43:
+            push offset gMatchFloat_00661c50
+    L00519f48:
+            call dr_dprintf
+            add esp, 4
+    L00519f50:
+            mov eax, dword ptr [gSocket]
+            lea edx, [esp + 0x10]
+            push edx
+            push offset gListen_address
+            push 0
+            push 0x200
+            push offset gReceive_buffer
+            push eax
+            _emit 0xe8
+        _emit 0x53
+        _emit 0x3f
+        _emit 0x00
+        _emit 0x00
+            xor ecx, ecx
+            cmp eax, -1
+            setne cl
+            mov eax, ecx
+            test eax, eax
+            jne L00519ce2
+    L00519f83:
+            call WSAGetLastError
+            xor edx, edx
+            cmp eax, 0x2733
+            setne dl
+            mov eax, edx
+            test eax, eax
+            je L00519fa6
+            push eax
+            push offset gMatchFloat_00661c0c
+            call dr_dprintf
+            add esp, 8
+    L00519fa6:
+            mov esi, dword ptr [esp + 0x18]
+            mov eax, dword ptr [gNumber_of_hosts]
+            cmp esi, eax
+            jge L00519ff8
+            push offset gMatchFloat_00661be4
+            call dr_dprintf
+            mov ecx, dword ptr [gJoinable_games]
+            lea eax, [esi + esi*4]
+            add esp, 4
+            lea edx, [ecx + eax*4]
+            mov eax, dword ptr [esp + 0x14]
+            mov ecx, dword ptr [edx]
+            mov dword ptr [eax], ecx
+            mov ecx, dword ptr [edx + 4]
+            mov dword ptr [eax + 4], ecx
+            mov ecx, dword ptr [edx + 8]
+            mov dword ptr [eax + 8], ecx
+            mov dx, word ptr [edx + 0xc]
+            mov word ptr [eax + 0xc], dx
+            mov eax, 1
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x12c
+            ret
+    L00519ff8:
+            pop edi
+            pop esi
+            pop ebp
+            xor eax, eax
+            pop ebx
+            add esp, 0x12c
+            ret
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x0051a6a0
@@ -476,7 +1475,8 @@ tPlayer_ID C2_HOOK_FASTCALL PDNetExtractPlayerID(tNet_game_details* pDetails) {
 }
 
 // FUNCTION: CARMA2_HW 0x0051a380
-tNet_message* C2_HOOK_FASTCALL PDNetGetNextMessage(tNet_game_details* pDetails, void** pSender_address) {
+C2_NAKED tNet_message* C2_HOOK_FASTCALL PDNetGetNextMessage(tNet_game_details* pDetails, void** pSender_address) {
+#ifndef CARPOCALYPSE2_MATCHING
     char addr_str[32];
     int sa_len;
     int res;
@@ -519,6 +1519,233 @@ tNet_message* C2_HOOK_FASTCALL PDNetGetNextMessage(tNet_game_details* pDetails, 
     msg->header.field_0x14 = 0;
     NetDisposeMessage(pDetails, msg);
     return NULL;
+#else
+    __asm {
+            sub esp, 0x2c
+            push ebx
+            push ebp
+            mov dword ptr [esp + 8], ecx
+            push esi
+            push edi
+            mov dword ptr [esp + 0x18], edx
+            mov ecx, 0x200
+            mov dword ptr [esp + 0x14], 0xe
+            call NetAllocateMessage
+            mov ecx, dword ptr [gSocket]
+            mov esi, eax
+            lea eax, [esp + 0x14]
+            push eax
+            push offset gListen_address
+            push 0
+            push 0x200
+            push esi
+            push ecx
+            _emit 0xe8
+        _emit 0x03
+        _emit 0x3b
+        _emit 0x00
+        _emit 0x00
+            xor edx, edx
+            cmp eax, -1
+            setne dl
+            mov ebp, edx
+            test ebp, ebp
+            je L0051a5a7
+            jle L0051a5ac
+            mov eax, dword ptr [gPtr_listen_address]
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 0xd]
+            mov dl, byte ptr [eax + 0xc]
+            and ecx, 0xff
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 0xb]
+            mov dl, byte ptr [eax + 0xa]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 9]
+            mov dl, byte ptr [eax + 8]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 7]
+            mov dl, byte ptr [eax + 6]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 5]
+            mov dl, byte ptr [eax + 4]
+            push ecx
+            push edx
+            xor ecx, ecx
+            xor edx, edx
+            mov cl, byte ptr [eax + 3]
+            mov dl, byte ptr [eax + 2]
+            push ecx
+            push edx
+            lea eax, [esp + 0x4c]
+            push offset gMatchFloat_00661a34
+            push eax
+            call sprintf
+            mov eax, dword ptr [gPtr_local_address]
+            mov ecx, dword ptr [gPtr_listen_address]
+            add esp, 0x38
+            mov edx, dword ptr [eax + 6]
+            mov edi, dword ptr [ecx + 6]
+            cmp edx, edi
+            jne L0051a461
+            mov ax, word ptr [eax + 0xa]
+            cmp ax, word ptr [ecx + 0xa]
+            je L0051a5ac
+    L0051a461:
+            mov ecx, dword ptr [gMsg_header_strlen]
+            lea edi, [esi + 4]
+            push ecx
+            push offset gMatchString_00661e48
+            push edi
+            xor ebx, ebx
+            call strncmp
+            add esp, 0xc
+            test eax, eax
+            jne L0051a4d0
+            _emit 0x83
+        _emit 0x3d
+        _emit 0x5c
+        _emit 0x3c
+        _emit 0x67
+        _emit 0x00
+        _emit 0x01
+            jle L0051a49f
+            mov edx, dword ptr [gMsg_header_strlen]
+            push 4
+            movsx eax, byte ptr [edi + edx]
+            push eax
+            call _isctype
+            add esp, 8
+            jmp L0051a4b4
+    L0051a49f:
+            mov ecx, dword ptr [gMsg_header_strlen]
+            _emit 0xa1
+        _emit 0x50
+        _emit 0x3a
+        _emit 0x67
+        _emit 0x00
+            movsx edx, byte ptr [edi + ecx]
+            mov al, byte ptr [eax + edx*2]
+            and eax, 4
+    L0051a4b4:
+            test eax, eax
+            je L0051a4c5
+            mov ecx, dword ptr [gMsg_header_strlen]
+            movsx ebx, byte ptr [edi + ecx]
+            sub ebx, 0x30
+    L0051a4c5:
+            test ebx, ebx
+            je L0051a4d0
+            cmp ebx, 3
+            mov eax, ebx
+            jl L0051a4d5
+    L0051a4d0:
+            mov eax, 0x3e7
+    L0051a4d5:
+            dec eax
+            je L0051a535
+            dec eax
+            je L0051a5ac
+            xor eax, eax
+            lea edx, [esp + 0x1c]
+            mov al, byte ptr [esi + 0x19]
+            push edx
+            push eax
+            push ebp
+            push offset gMatchFloat_00662070
+            call dr_dprintf
+            mov ecx, dword ptr [gPtr_listen_address]
+            add esp, 0x10
+            mov edx, dword ptr [ecx]
+            mov dword ptr [gLast_received_addr], edx
+            mov eax, dword ptr [ecx + 4]
+            mov dword ptr [gLast_received_addr+0x4], eax
+            mov edx, dword ptr [ecx + 8]
+            mov dword ptr [gLast_received_addr+0x8], edx
+            mov ax, word ptr [ecx + 0xc]
+            mov ecx, dword ptr [esp + 0x18]
+            mov word ptr [gLast_received_addr+0xc], ax
+            mov eax, esi
+            mov dword ptr [ecx], 0x6ac348
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x2c
+            ret
+    L0051a535:
+            cmp dword ptr [gNet_mode], 2
+            jne L0051a5ac
+            lea edx, [esp + 0x1c]
+            push edx
+            push esi
+            push offset gMatchFloat_0066202c
+            call dr_dprintf
+            add esp, 0xc
+            push 2
+            push offset gMatchString_00661e48
+            push offset gMatchString_00661e3c
+            push offset gSend_buffer
+            call sprintf
+            mov edi, offset gSend_buffer
+            or ecx, 0xffffffff
+            xor eax, eax
+            add esp, 0x10
+            repne scasb
+            mov eax, dword ptr [gSocket]
+            push 0xe
+            push offset gListen_address
+            push 0
+            not ecx
+            push ecx
+            push offset gSend_buffer
+            push eax
+            call sendto
+            cmp eax, -1
+            jne L0051a5ac
+            push ebp
+            push offset gMatchFloat_00661fec
+            call dr_dprintf
+            add esp, 8
+            jmp L0051a5ac
+    L0051a5a7:
+            call WSAGetLastError
+    L0051a5ac:
+            mov ecx, dword ptr [esp + 0x10]
+            mov edx, esi
+            mov word ptr [esi + 0x14], 0
+            call NetDisposeMessage
+            xor eax, eax
+            pop edi
+            pop esi
+            pop ebp
+            pop ebx
+            add esp, 0x2c
+            ret
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+            nop
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x0051a630

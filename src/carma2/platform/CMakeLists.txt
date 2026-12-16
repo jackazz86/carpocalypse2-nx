@@ -226,12 +226,23 @@ if(CARPOCALYPSE2_PLATFORM_NX)
         AUTHOR "Link4Electronics / Switch port"
         VERSION "0.60-nx1"
     )
-    nx_create_nro(
-        carpocalypse2
-        OUTPUT "${PROJECT_BINARY_DIR}/carpocalypse2.nro"
-        ICON "${PROJECT_SOURCE_DIR}/packaging/switch/icon_256.jpg"
-        NACP ${NACP_OUT}
-    )
+    # No icon is shipped: the game's artwork is not ours to redistribute. Drop a 256x256 JPEG at
+    # packaging/switch/icon_256.jpg to get one in the launcher, otherwise the libnx default is used.
+    set(NX_ICON "${PROJECT_SOURCE_DIR}/packaging/switch/icon_256.jpg")
+    if(EXISTS "${NX_ICON}")
+        nx_create_nro(
+            carpocalypse2
+            OUTPUT "${PROJECT_BINARY_DIR}/carpocalypse2.nro"
+            ICON "${NX_ICON}"
+            NACP ${NACP_OUT}
+        )
+    else()
+        nx_create_nro(
+            carpocalypse2
+            OUTPUT "${PROJECT_BINARY_DIR}/carpocalypse2.nro"
+            NACP ${NACP_OUT}
+        )
+    endif()
 endif()
 
 if(CARPOCALYPSE2_PLATFORM_NX)
